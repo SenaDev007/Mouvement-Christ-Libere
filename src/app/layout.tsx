@@ -1,5 +1,13 @@
 import type { Metadata, Viewport } from "next";
-import { Playfair_Display, DM_Sans, Cormorant_Garamond, Inter } from "next/font/google";
+// ⭐ V4.48 — POLICES AUTO-HÉBERGÉES (src/fonts/, next/font/local) :
+// remplace next/font/google. Pourquoi : Google a changé la forme des URL
+// de kits de polices (/l/font?kit=… sans extension) et Turbopack/
+// next/font ne les traite plus — tout build Vercel échouait sans aucun
+// changement de code (issue vercel/next.js #99114). Auto-hébergement =
+// même typographie, mêmes variables CSS, build hermétique (aucun fetch
+// réseau Google) et plus rapide. Réactiver next/font/google quand le
+// correctif upstream sera publié dans une version stable.
+import localFont from "next/font/local";
 import "./globals.css";
 import { Toaster } from "@/components/ui/toaster";
 import { Toaster as SonnerToaster } from "@/components/ui/sonner";
@@ -20,32 +28,37 @@ import { ServiceWorkerRegister } from "@/components/offline/sw-register";
 // + DM Sans (corps) — la typographie du design Win Agro, appliquée à la
 // palette Christ Libère. Cormorant et Inter restent chargées pour les
 // rares usages directs (var(--font-cormorant) du motion-footer).
-const playfair = Playfair_Display({
+// ⭐ V4.48 — fichiers variables auto-hébergés (un fichier couvre toutes
+// les graisses, Playfair a aussi son italique) : mêmes variables CSS
+// qu'avant, donc AUCUN autre fichier du projet ne change.
+const playfair = localFont({
   variable: "--font-playfair",
-  subsets: ["latin"],
-  weight: ["400", "500", "600", "700", "800", "900"],
-  style: ["normal", "italic"],
+  src: [
+    { path: "../fonts/PlayfairDisplay.woff2", weight: "400 900", style: "normal" },
+    { path: "../fonts/PlayfairDisplay-Italic.woff2", weight: "400 900", style: "italic" },
+  ],
   display: "swap",
 });
 
-const dmSans = DM_Sans({
+const dmSans = localFont({
   variable: "--font-dm-sans",
-  subsets: ["latin"],
-  weight: ["300", "400", "500", "600", "700"],
+  src: [{ path: "../fonts/DMSans.woff2", weight: "300 700", style: "normal" }],
   display: "swap",
 });
 
-const cormorant = Cormorant_Garamond({
+const cormorant = localFont({
   variable: "--font-cormorant",
-  subsets: ["latin"],
-  weight: ["400", "500", "600", "700"],
+  src: [
+    { path: "../fonts/CormorantGaramond.woff2", weight: "400 700", style: "normal" },
+  ],
   display: "swap",
 });
 
-const inter = Inter({
+const inter = localFont({
   variable: "--font-inter",
-  subsets: ["latin"],
-  weight: ["300", "400", "500", "600", "700"],
+  src: [
+    { path: "../fonts/InterVariable.woff2", weight: "300 700", style: "normal" },
+  ],
   display: "swap",
 });
 
