@@ -42,6 +42,16 @@ import { cn } from "@/lib/utils";
 type TypeDon = "offrande" | "dime" | "don";
 type ProviderId = "fedapay" | "paystack";
 
+/**
+ * ⭐ V4.51 — PAIEMENTS EN LIGNE SUSPENDUS (demande pastorale) : les
+ * passerelles FedaPay / Paystack sont branchées mais les fonctionnalités
+ * de paiement ne sont PAS encore ouvertes. Un bandeau l'annonce sur la
+ * page, les deux canaux sont désactivés et l'API /api/dons/initier
+ * refuse toute création (garde serveur). Passer à `true` — front ET
+ * API en même temps — pour rouvrir le flux complet.
+ */
+const PAIEMENT_EN_LIGNE_ACTIF = false;
+
 const TYPES_DON: Array<{
   id: TypeDon;
   label: string;
@@ -199,6 +209,14 @@ export function ContribuerView({ hero }: { hero: HeroConfig }) {
 
   const demarrerPaiement = async (provider: ProviderId) => {
     setErreur(null);
+    // ⭐ V4.51 — double protection : le flux est suspendu au niveau UI
+    // (bandeau + boutons désactivés) ET ici, au cas où.
+    if (!PAIEMENT_EN_LIGNE_ACTIF) {
+      setErreur(
+        "Le paiement en ligne n'est pas encore disponible — merci de votre patience."
+      );
+      return;
+    }
     if (!montantOk) {
       setErreur(
         "Choisissez un montant valide (nombre entier, entre 100 et 5 000 000 FCFA)."
@@ -382,6 +400,29 @@ export function ContribuerView({ hero }: { hero: HeroConfig }) {
             className="card-gold-top p-6 md:p-10"
             onSubmit={(e) => e.preventDefault()}
           >
+            {/* ── ⭐ V4.51 — bandeau « paiements suspendus » : les
+                fonctionnalités de paiement en ligne ne sont pas encore
+                ouvertes — l'utilisateur doit le savoir d'emblée. ── */}
+            {!PAIEMENT_EN_LIGNE_ACTIF && (
+              <div
+                role="status"
+                className="mb-8 flex items-start gap-3 px-5 py-4 rounded-2xl border-2 border-[#C9A227]/45 bg-[#C9A227]/10"
+              >
+                <AlertCircle className="w-5 h-5 text-[#A3821C] flex-shrink-0 mt-0.5" />
+                <div className="min-w-0">
+                  <p className="text-sm font-bold text-[#1E0F2B]">
+                    Paiement en ligne indisponible pour le moment
+                  </p>
+                  <p className="text-sm text-[#1E0F2B]/75 leading-relaxed mt-1">
+                    Les paiements sécurisés (Mobile Money et carte bancaire)
+                    seront ouverts prochainement. En attendant, votre offrande
+                    peut être remise lors des cultes ou auprès du secrétariat du
+                    Mouvement.
+                  </p>
+                </div>
+              </div>
+            )}
+
             {/* ── ① Intention : offrande / dîme / don ── */}
             <fieldset className="mb-8">
               <legend className="text-xs uppercase tracking-[0.18em] text-[#8A8378] font-semibold mb-3">
@@ -565,7 +606,10 @@ export function ContribuerView({ hero }: { hero: HeroConfig }) {
                 {CANAUX.map((canal) => {
                   const Icon = canal.icon;
                   const enCours = soumission === canal.id;
-                  const pret = montantOk && emailOk && !soumission;
+                  // ⭐ V4.51 — les canaux restent DÉSACTIVÉS tant que les
+                  // paiements en ligne ne sont pas ouverts (drapeau partagé).
+                  const pret =
+                    PAIEMENT_EN_LIGNE_ACTIF && montantOk && emailOk && !soumission;
                   // ⭐ V3.87 — Pendant la confirmation FedaPay (après la
                   // fermeture du widget), le bouton affiche une phase dédiée
                   // plutôt que « Ouverture du paiement… ».
@@ -612,6 +656,11 @@ export function ContribuerView({ hero }: { hero: HeroConfig }) {
                           <>
                             <Loader2 className="w-4 h-4 animate-spin" />
                             {libellePhase}
+                          </>
+                        ) : !PAIEMENT_EN_LIGNE_ACTIF ? (
+                          <>
+                            <Banknote className="w-4 h-4" />
+                            Indisponible pour le moment
                           </>
                         ) : (
                           <>

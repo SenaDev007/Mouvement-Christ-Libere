@@ -10,9 +10,11 @@ import { ContribuerView } from "@/components/site/contribuer-view";
 export const dynamic = "force-dynamic";
 
 export const metadata = {
-  title: "Faire un don en ligne | Mouvement Christ Libère",
+  // ⭐ V4.51 — paiements en ligne suspendus : la fiche n'annonce plus un
+  // paiement ouvert (réactiver l'ancienne formulation avec le drapeau).
+  title: "Soutenir le Mouvement Christ Libère",
   description:
-    "Soutenez le Mouvement Christ Libère : dons sécurisés par carte bancaire ou Mobile Money (MTN, Moov). Votre offrande finance la mission.",
+    "Soutenez le Mouvement Christ Libère : offrande, dîme et don pour la mission. Le paiement en ligne sécurisé (Mobile Money, carte bancaire) sera ouvert prochainement.",
   alternates: { canonical: "/contribuer" },
 };
 

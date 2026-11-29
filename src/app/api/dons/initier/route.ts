@@ -23,6 +23,12 @@ import {
 } from "@/lib/payments/payment-types";
 
 /**
+ * ⭐ V4.51 — PAIEMENTS EN LIGNE SUSPENDUS (demande pastorale).
+ * Garde central : voir le garde 503 au début de POST ci-dessous.
+ */
+const PAIEMENT_EN_LIGNE_ACTIF = false;
+
+/**
  * ⭐ V3.82 — POST /api/dons/initier
  *
  * Unique point de routage des passerelles (FedaPay et Paystack ne se
@@ -78,6 +84,22 @@ function autoriseInitiation(ip: string): boolean {
 }
 
 export async function POST(request: NextRequest) {
+  // ── ⭐ V4.51 — PAIEMENTS EN LIGNE SUSPENDUS (demande pastorale) : les
+  // fonctionnalités de paiement ne sont PAS encore ouvertes. Toute
+  // demande d'initiation reçoit un 503 avec un message clair — le blocage
+  // est RÉEL, pas seulement visuel. Les webhooks et la vérification des
+  // dons existants restent actifs (aucun impact sur le passé). Pour
+  // rouvrir : passer à `true` ici ET dans le front
+  // (components/site/contribuer-view.tsx).
+  if (!PAIEMENT_EN_LIGNE_ACTIF) {
+    return NextResponse.json(
+      {
+        error:
+          "Le paiement en ligne n'est pas encore disponible — réessayez prochainement. Merci de votre patience.",
+      },
+      { status: 503 }
+    );
+  }
   let corps: Partial<DemandeDon>;
   try {
     corps = (await request.json()) as Partial<DemandeDon>;
