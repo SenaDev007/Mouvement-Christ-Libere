@@ -130,8 +130,8 @@ export default function LoginPage() {
 
           <button
             type="submit"
-            disabled={loading || !pseudonyme || !password}
-            className="w-full py-3 bg-[#2A0E3D] text-[#DDBE55] font-semibold text-sm rounded-md hover:bg-[#3D1A54] disabled:opacity-50 disabled:cursor-not-allowed transition-colors flex items-center justify-center gap-2"
+            disabled={loading}
+            className="w-full py-3 bg-[#C9A227] text-[#1A0826] font-bold text-sm rounded-md hover:bg-[#DDBE55] disabled:opacity-60 cursor-pointer transition-colors flex items-center justify-center gap-2"
           >
             {loading ? (
               <Loader2 className="w-4 h-4 animate-spin" />

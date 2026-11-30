@@ -205,7 +205,7 @@ export function LoginView({
             <button
               type="submit"
               disabled={loading}
-              className="w-full inline-flex items-center justify-center gap-2 py-3 rounded-xl bg-[#C9A227] text-[#1A0826] text-sm font-bold hover:bg-[#DDBE55] transition-colors disabled:opacity-50 disabled:cursor-not-allowed btn-shimmer"
+              className="w-full inline-flex items-center justify-center gap-2 py-3 rounded-xl bg-[#C9A227] text-[#1A0826] text-sm font-bold hover:bg-[#DDBE55] transition-colors disabled:opacity-60 cursor-pointer btn-shimmer"
             >
               {loading ? (
                 <Loader2 className="w-4 h-4 animate-spin" />

@@ -504,6 +504,33 @@ export function MessagingView() {
   const [publishCorps, setPublishCorps] = useState("");
   const [publishVersets, setPublishVersets] = useState("");
   const [publishBusy, setPublishBusy] = useState(false);
+  // ⭐ V4.52 — ENREGISTREMENT LOCAL DU DIRECT (plus d'egress → R2 : le
+  // stockage est GITHUB, et LiveKit Cloud ne sait pas y écrire). Le client
+  // qui diffuse capture la room (mix audio web de TOUS les participants +
+  // caméra du diffuseur si le canal est en vidéo) puis envoie le fichier
+  // vers /api/yeshua-connect/direct/upload qui le dépose dans le stockage
+  // GitHub. La lecture (web + mobile) se fait ensuite depuis GitHub.
+  const directRecorderRef = useRef<MediaRecorder | null>(null);
+  const directChunksRef = useRef<Blob[]>([]);
+  const directAudioOnlyRef = useRef(true);
+  const directRecordingRef = useRef(false);
+  const directAudioCtxRef = useRef<AudioContext | null>(null);
+  const directMixDestRef = useRef<MediaStreamAudioDestinationNode | null>(null);
+  const directMixInputsRef = useRef<Map<MediaStreamTrack, MediaStreamAudioSourceNode>>(new Map());
+
+  /** ⭐ V4.52 — Branche une piste audio distante dans le mix d'enregistrement. */
+  const connectTrackToDirectMix = useCallback((mediaStreamTrack: MediaStreamTrack) => {
+    const ctx = directAudioCtxRef.current;
+    const dest = directMixDestRef.current;
+    if (!ctx || !dest || directMixInputsRef.current.has(mediaStreamTrack)) return;
+    try {
+      const source = ctx.createMediaStreamSource(new MediaStream([mediaStreamTrack]));
+      source.connect(dest);
+      directMixInputsRef.current.set(mediaStreamTrack, source);
+    } catch {
+      /* piste déjà fermée — on ignore */
+    }
+  }, []);
   // ⭐ V3.0 — SIDEBAR MOBILE REPLIABLE (façon Telegram/Discord) :
   // sur mobile (<lg), la barre latérale se replie en RAIL D'ICÔNES
   // (avatars des conversations, 68px) pour laisser toute la place à
@@ -3310,11 +3337,25 @@ export function MessagingView() {
       room.on(RoomEvent.TrackSubscribed, (track, publication, participant) => {
         if (track.kind === Track.Kind.Audio && track instanceof RemoteAudioTrack) {
           attachRemoteAudio(participant.identity, track);
+          // ⭐ V4.52 — enregistrement du direct en cours : la piste distante
+          // entre dans le mix enregistré (les questions sont conservées).
+          if (directRecordingRef.current && track.mediaStreamTrack) {
+            connectTrackToDirectMix(track.mediaStreamTrack);
+          }
         }
         setRemoteParticipants(wrapLiveKitParticipants(room, identityToName));
       });
       room.on(RoomEvent.TrackUnsubscribed, (track, publication, participant) => {
-        if (track.kind === Track.Kind.Audio) removeRemoteAudio(participant.identity);
+        if (track.kind === Track.Kind.Audio) {
+          removeRemoteAudio(participant.identity);
+          // ⭐ V4.52 — retire la piste du mix d'enregistrement.
+          const mt = (track as RemoteAudioTrack).mediaStreamTrack;
+          const source = mt ? directMixInputsRef.current.get(mt) : undefined;
+          if (source) {
+            try { source.disconnect(); } catch { /* déjà coupé */ }
+            if (mt) directMixInputsRef.current.delete(mt);
+          }
+        }
         setRemoteParticipants(wrapLiveKitParticipants(room, identityToName));
       });
       room.on(RoomEvent.ParticipantConnected, () => {
@@ -3538,6 +3579,148 @@ export function MessagingView() {
   }, [activeConvId, voiceModeSwitching]);
 
   // ═════════════════════════════════════════════════════════════════════
+  //  ⭐ V4.52 — CAPTURE LOCALE DU DIRECT (le stockage est GITHUB, plus R2)
+  //  Le diffuseur enregistre CE QU'IL DIFFUSE : mix WebAudio de toutes les
+  //  pistes audio de la room (son micro + les participants distants) et,
+  //  si le canal est en mode vidéo, sa caméra. À l'arrêt, le fichier est
+  //  envoyé à /api/yeshua-connect/direct/upload qui le dépose dans le
+  //  stockage GitHub du ministère — lu ensuite depuis GitHub (web+mobile).
+  // ═════════════════════════════════════════════════════════════════════
+
+  const startDirectLocalRecording = useCallback(async (audioOnly: boolean) => {
+    const room = livekitRoomRef.current;
+    if (!room || directRecordingRef.current) return;
+    try {
+      const ctx = new AudioContext();
+      await ctx.resume().catch(() => undefined);
+      const dest = ctx.createMediaStreamDestination();
+      directAudioCtxRef.current = ctx;
+      directMixDestRef.current = dest;
+      directMixInputsRef.current = new Map();
+
+      // ① Micro du diffuseur — sa piste PUBLIÉE (pas de 2e capture micro).
+      const micPub = room.localParticipant.getTrackPublication(Track.Source.Microphone);
+      const micTrack =
+        (micPub?.track as { mediaStreamTrack?: MediaStreamTrack } | undefined)?.mediaStreamTrack;
+      if (micTrack) {
+        try {
+          ctx.createMediaStreamSource(new MediaStream([micTrack])).connect(dest);
+        } catch { /* piste non mixable — le direct continue */ }
+      }
+
+      // ② Participants distants déjà abonnés (leurs questions sont gardées).
+      for (const p of room.remoteParticipants.values()) {
+        const pub = p.getTrackPublication(Track.Source.Microphone);
+        const t =
+          (pub?.track as { mediaStreamTrack?: MediaStreamTrack } | undefined)?.mediaStreamTrack;
+        if (t) connectTrackToDirectMix(t);
+      }
+
+      // ③ Flux enregistré : mix audio (+ caméra du diffuseur si mode vidéo).
+      const pistes: MediaStreamTrack[] = [...dest.stream.getAudioTracks()];
+      let enregistreVideo = !audioOnly;
+      if (!audioOnly) {
+        const camPub = room.localParticipant.getTrackPublication(Track.Source.Camera);
+        const camTrack =
+          (camPub?.track as { mediaStreamTrack?: MediaStreamTrack } | undefined)?.mediaStreamTrack;
+        if (camTrack && camTrack.enabled) {
+          pistes.push(camTrack);
+        } else {
+          enregistreVideo = false; // caméra éteinte → le son seul est gardé
+        }
+      }
+      directAudioOnlyRef.current = !enregistreVideo;
+
+      const stream = new MediaStream(pistes);
+      // MP4 d'abord (lecture directe web + mobile), repli webm si MP4 absent.
+      const candidats = enregistreVideo
+        ? ["video/mp4;codecs=avc1.42E01E,mp4a.40.2", "video/mp4", "video/webm;codecs=vp8,opus", "video/webm"]
+        : ["audio/mp4", "audio/webm;codecs=opus", "audio/webm"];
+      const mime =
+        typeof MediaRecorder !== "undefined" && MediaRecorder.isTypeSupported
+          ? candidats.find((m) => MediaRecorder.isTypeSupported(m))
+          : undefined;
+      const recorder = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined);
+      directChunksRef.current = [];
+      recorder.ondataavailable = (e) => {
+        if (e.data.size > 0) directChunksRef.current.push(e.data);
+      };
+      recorder.start(4000);
+      directRecorderRef.current = recorder;
+      directRecordingRef.current = true;
+    } catch (e) {
+      console.error("[direct] capture locale impossible :", e);
+      showToast(
+        "Enregistrement du direct impossible sur cet appareil — le direct démarre sans enregistrement.",
+        "error",
+      );
+    }
+  }, [connectTrackToDirectMix, showToast]);
+
+  /** Stoppe la capture puis envoie le fichier vers le stockage GitHub. */
+  const stopDirectRecordingAndUpload = useCallback(
+    async (convId: string): Promise<{ url: string; audioOnly: boolean } | null> => {
+      const recorder = directRecorderRef.current;
+      if (!recorder || !directRecordingRef.current) return null;
+      directRecordingRef.current = false;
+      const audioOnly = directAudioOnlyRef.current;
+
+      const blob = await new Promise<Blob>((resolve) => {
+        recorder.onstop = () =>
+          resolve(
+            new Blob(directChunksRef.current, {
+              type: recorder.mimeType || (audioOnly ? "audio/mp4" : "video/mp4"),
+            }),
+          );
+        try {
+          recorder.stop();
+        } catch {
+          resolve(new Blob(directChunksRef.current));
+        }
+      });
+      directRecorderRef.current = null;
+      directChunksRef.current = [];
+      // Libère le mix audio.
+      for (const [, source] of directMixInputsRef.current) {
+        try { source.disconnect(); } catch { /* déjà coupé */ }
+      }
+      directMixInputsRef.current = new Map();
+      try {
+        directAudioCtxRef.current?.close().catch(() => undefined);
+      } catch { /* déjà fermé */ }
+      directAudioCtxRef.current = null;
+      directMixDestRef.current = null;
+      if (blob.size === 0) return null;
+
+      // Upload → stockage GitHub (raw.githubusercontent ou Releases > 75 Mo).
+      const estWebm = (recorder.mimeType || "").includes("webm");
+      const ext = estWebm ? "webm" : audioOnly ? "m4a" : "mp4";
+      try {
+        const fd = new FormData();
+        fd.append("conversationId", convId);
+        fd.append("audioOnly", String(audioOnly));
+        fd.append("ext", ext);
+        fd.append("file", blob, `direct-du-canal.${ext}`);
+        const res = await fetch(api.url("/api/yeshua-connect/direct/upload"), {
+          method: "POST",
+          body: fd,
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.url) throw new Error(data.error || `HTTP ${res.status}`);
+        return { url: data.url as string, audioOnly: data.audioOnly === true };
+      } catch (e) {
+        console.error("[direct] upload GitHub échoué :", e);
+        showToast(
+          "L'envoi de l'enregistrement vers le stockage GitHub a échoué — le récapitulatif partira sans le fichier.",
+          "error",
+        );
+        return null;
+      }
+    },
+    [showToast],
+  );
+
+  // ═════════════════════════════════════════════════════════════════════
   //  ⭐ V3.1 — DIRECT INTRA-CANAL (admin) : « Lancer un direct » depuis le
   //  canal vocal lance une diffusion DANS le canal (métadonnées de la room
   //  LiveKit) — PLUS AUCUNE redirection vers /admin/lives (module Live).
@@ -3562,12 +3745,15 @@ export function MessagingView() {
       setVoiceDirectInfo({ active: true, by: currentUserName, byAvatar: currentUserAvatar });
       setChannelDirects(prev => ({ ...prev, [activeConvId]: { by: currentUserName, byAvatar: currentUserAvatar } }));
       showToast("Direct lancé dans le canal — vous diffusez", "success");
-      // ⭐ V4.51 — l'enregistrement peut avoir échoué (quota egress, R2 non
-      // configuré) : le direct démarre quand même, l'erreur est affichée.
-      if (data.recordError) showToast(data.recordError, "error");
       // On n'était pas connecté ? On rejoint le canal pour diffuser.
       if (!voiceChannelConnectedRef.current && joinVoiceChannelRef.current) {
         await joinVoiceChannelRef.current();
+      }
+      // ⭐ V4.52 — enregistrement LOCAL de la room (fichier → stockage
+      // GitHub à l'arrêt). Échec d'usage micro/caméra → message clair,
+      // le direct démarre quand même.
+      if (record && data.recordRequested !== false) {
+        await startDirectLocalRecording(!voiceVideoMode);
       }
     } catch (e) {
       console.error("[direct] start failed:", e);
@@ -3576,7 +3762,7 @@ export function MessagingView() {
     } finally {
       setDirectSwitching(false);
     }
-  }, [activeConvId, directSwitching, currentUserName, currentUserAvatar, showToast]);
+  }, [activeConvId, directSwitching, currentUserName, currentUserAvatar, showToast, startDirectLocalRecording, voiceVideoMode]);
 
   const stopChannelDirect = useCallback(async () => {
     if (!activeConvId || directSwitching) return;
@@ -3595,20 +3781,23 @@ export function MessagingView() {
         delete next[activeConvId];
         return next;
       });
-      // ⭐ V4.51 — un direct ENREGISTRÉ s'achève par le formulaire de
-      // publication en bloc (titre / objet / corps / versets + fichier).
-      if (data.recorded && data.recordingUrl) {
-        setPublishTitre("");
-        setPublishObjet("");
-        setPublishCorps("");
-        setPublishVersets("");
-        setDirectPublish({
-          recordingUrl: data.recordingUrl,
-          audioOnly: data.recordingAudioOnly === true,
-        });
-        showToast("Direct arrêté — publiez le récapitulatif", "success");
-      } else {
-        showToast("Direct arrêté", "success");
+      showToast("Direct arrêté", "success");
+      // ⭐ V4.52 — un direct ENREGISTRÉ s'achève par l'envoi du fichier au
+      // stockage GitHub, puis le formulaire de publication en bloc (titre /
+      // objet / corps / versets + fichier lu depuis GitHub).
+      if (directRecordingRef.current) {
+        const fichier = await stopDirectRecordingAndUpload(activeConvId);
+        if (fichier?.url) {
+          setPublishTitre("");
+          setPublishObjet("");
+          setPublishCorps("");
+          setPublishVersets("");
+          setDirectPublish({
+            recordingUrl: fichier.url,
+            audioOnly: fichier.audioOnly,
+          });
+          showToast("Enregistrement envoyé dans le stockage GitHub — publiez le récapitulatif", "success");
+        }
       }
     } catch (e) {
       console.error("[direct] stop failed:", e);
@@ -3616,7 +3805,7 @@ export function MessagingView() {
     } finally {
       setDirectSwitching(false);
     }
-  }, [activeConvId, directSwitching, showToast]);
+  }, [activeConvId, directSwitching, showToast, stopDirectRecordingAndUpload]);
 
   /**
    * ⭐ V4.51 — Publication du récapitulatif du direct : titre, objet,

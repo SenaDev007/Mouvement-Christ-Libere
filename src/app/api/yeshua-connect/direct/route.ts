@@ -1,18 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { auth } from "@/auth";
-import {
-  RoomServiceClient,
-  EgressClient,
-  EncodedFileOutput,
-  EncodedFileType,
-  S3Upload,
-} from "livekit-server-sdk";
+import { RoomServiceClient, EgressClient } from "livekit-server-sdk";
 import { ensureVoiceVideoColumns } from "@/lib/ensure-schema";
 import { getLiveKitConfig } from "@/lib/livekit-config";
 import { sendPushToUser } from "@/lib/push-notifications";
-import { isR2Configured, getClient, getPublicUrl } from "@/lib/r2";
-import { HeadObjectCommand } from "@aws-sdk/client-s3";
 
 /**
  * ⭐ V3.1 — DIRECT AU SEIN D'UN CANAL VOCAL (PAS le module Live !).
@@ -135,7 +127,8 @@ export async function POST(req: NextRequest) {
     const action: string = body?.action;
     // ⭐ V4.51 — demandé par le pasteur : au lancement du direct, la question
     // « faut-il enregistrer ? » est posée au diffuseur (web + mobile) ; ce
-    // booléen pilote l'enregistrement serveur (egress LiveKit → R2).
+    // booléen pilote l'enregistrement LOCAL du diffuseur (capture client →
+    // upload vers le stockage GitHub — V4.52, plus de R2 ni d'egress).
     const record: boolean = body?.record === true;
     if (!conversationId || (action !== "start" && action !== "stop")) {
       return NextResponse.json({ error: "conversationId + action (start|stop) requis" }, { status: 400 });
@@ -178,7 +171,6 @@ export async function POST(req: NextRequest) {
     }
 
     let meta: Record<string, unknown>;
-    let recordError: string | null = null;
     if (action === "start") {
       const me = await db.user.findUnique({
         where: { id: userId },
@@ -193,49 +185,16 @@ export async function POST(req: NextRequest) {
         updatedAt: Date.now(),
       };
 
-      // ─── ⭐ V4.51 — ENREGISTREMENT SERVEUR (egress composite → R2) ────
-      // L'egress enregistre la room PUBLIÉE (speaker) : indépendant du
-      // client (web OU mobile), le fichier atterrit dans le bucket R2 du
-      // ministère. audioOnly si le canal est en mode audio.
+      // ─── ⭐ V4.52 — ENREGISTREMENT → STOCKAGE GITHUB ───────────────────
+      // Demande du pasteur : « c'est dans notre stockage GitHub qu'il faut
+      // stocker les fichiers, et c'est depuis ce stockage GitHub qu'on lit »
+      // — PLUS DE R2. LiveKit Cloud ne peut pas écrire vers GitHub (egress
+      // = S3 uniquement) : l'enregistrement est fait par le CLIENT qui
+      // diffuse (capture locale de la room, web ET mobile), puis uploadé
+      // vers le stockage GitHub via POST /api/yeshua-connect/direct/upload.
+      // Le serveur se contente de mémoriser la demande dans les métadonnées.
       if (record) {
-        if (!isR2Configured()) {
-          recordError =
-            "Enregistrement impossible : le stockage R2 n'est pas configuré sur le serveur.";
-        } else {
-          const cfg = getLiveKitConfig();
-          const r2 = {
-            accessKey: process.env.R2_ACCESS_KEY_ID || "",
-            secret: process.env.R2_SECRET_ACCESS_KEY || "",
-            bucket: process.env.R2_BUCKET_NAME || "",
-            region: "auto",
-            endpoint: `https://${process.env.R2_ACCOUNT_ID}.r2.cloudflarestorage.com`,
-            forcePathStyle: false,
-          };
-          const filepath = `directs/voice-${conversationId}-${Date.now()}.mp4`;
-          try {
-            const egress = await new EgressClient(cfg.url, cfg.apiKey, cfg.apiSecret)
-              .startRoomCompositeEgress(roomName, {
-                layout: "speaker",
-                audioOnly: !videoMode,
-                fileOutputs: [
-                  new EncodedFileOutput({
-                    fileType: EncodedFileType.MP4,
-                    filepath,
-                    output: { s3: new S3Upload(r2) },
-                  }),
-                ],
-              });
-            meta = { ...meta, record: true, egressId: egress.egressId, recordFile: filepath };
-          } catch (e) {
-            const brut = e instanceof Error ? e.message : String(e);
-            // Quota LiveKit Cloud : message français actionnable — le direct
-            // lui-même démarre quand même (l'enregistrement est optionnel).
-            recordError = /egress minutes|minutes? exceeded/i.test(brut)
-              ? "Enregistrement impossible : quota d'egress LiveKit épuisé (plan LiveKit). Le direct démarre sans enregistrement."
-              : `Enregistrement impossible (${brut.slice(0, 140)}). Le direct démarre sans enregistrement.`;
-            console.error("[direct] egress record failed:", brut);
-          }
-        }
+        meta = { ...meta, record: true };
       }
 
       // ─── ⭐ V4.51 — NOTIFICATION MOBILE (FCM) à tous les membres ─────
@@ -272,14 +231,18 @@ export async function POST(req: NextRequest) {
         console.warn("[direct] push membres (non bloquant):", e instanceof Error ? e.message : e);
       }
     } else {
-      // ─── ⭐ V4.51 — STOP : finaliser l'enregistrement s'il existait ──
+      // ─── ⭐ V4.52 — STOP : le serveur arrête le direct ; le fichier ────
+      // (capture locale du diffuseur) est uploadé vers GitHub PAR LE CLIENT
+      // juste après, qui ouvre ensuite le formulaire de publication.
+      // Nettoyage best-effort d'un éventuel egress hérité (rooms lancées
+      // avant la V4.52) — aucune nouvelle room ne doit en créer.
       let egressId: string | undefined;
-      let recordFile: string | undefined;
+      let wasRecorded = false;
       if (existing) {
         try {
           const parsed = JSON.parse(existing);
           egressId = typeof parsed?.egressId === "string" ? parsed.egressId : undefined;
-          recordFile = typeof parsed?.recordFile === "string" ? parsed.recordFile : undefined;
+          wasRecorded = parsed?.record === true;
         } catch { /* metadata non-JSON → rien à finaliser */ }
       }
       if (egressId) {
@@ -287,39 +250,18 @@ export async function POST(req: NextRequest) {
           const cfg = getLiveKitConfig();
           await new EgressClient(cfg.url, cfg.apiKey, cfg.apiSecret).stopEgress(egressId);
         } catch (e) {
-          // Best-effort : l'egress peut déjà être terminé (room vide) —
-          // dans ce cas le fichier est déjà uploadé, ce n'est pas une erreur.
-          console.warn("[direct] stop egress:", e instanceof Error ? e.message : e);
+          // Best-effort : l'egress peut déjà être terminé (room vide).
+          console.warn("[direct] stop egress (hérité):", e instanceof Error ? e.message : e);
         }
       }
-      const recorded = !!(egressId && recordFile && isR2Configured());
       meta = { videoMode, direct: false, updatedAt: Date.now() };
-
-      // Vérification non bloquante que l'objet existe déjà sur R2 (le
-      // client peut l'afficher en « finalisation » tant que 404).
-      let recordingReady: boolean | undefined;
-      if (recorded && recordFile) {
-        try {
-          await getClient().send(
-            new HeadObjectCommand({
-              Bucket: process.env.R2_BUCKET_NAME || "",
-              Key: recordFile,
-            }),
-          );
-          recordingReady = true;
-        } catch {
-          recordingReady = false; // finalisation egress en cours (~5-15 s)
-        }
-      }
 
       const pushed = await pushRoomMetadata(roomName, JSON.stringify(meta));
       return NextResponse.json({
         direct: false,
         videoMode,
-        recorded,
-        recordingUrl: recorded && recordFile ? getPublicUrl(recordFile) : undefined,
+        recorded: wasRecorded,
         recordingAudioOnly: !videoMode,
-        recordingReady,
         livekitPushed: pushed,
       });
     }
@@ -329,7 +271,7 @@ export async function POST(req: NextRequest) {
       direct: action === "start",
       videoMode,
       record: meta.record === true,
-      recordError,
+      recordRequested: meta.record === true,
       by: meta.directBy,
       byAvatar: meta.directByAvatar,
       livekitPushed: pushed,

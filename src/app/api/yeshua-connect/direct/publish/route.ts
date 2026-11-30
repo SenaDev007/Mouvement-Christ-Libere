@@ -2,8 +2,6 @@ import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { auth } from "@/auth";
 import { ensureVoiceVideoColumns } from "@/lib/ensure-schema";
-import { isR2Configured, getClient } from "@/lib/r2";
-import { HeadObjectCommand } from "@aws-sdk/client-s3";
 
 /**
  * ⭐ V4.51 — PUBLICATION « EN BLOC » DU DIRECT D'UN CANAL VOCAL.
@@ -15,13 +13,11 @@ import { HeadObjectCommand } from "@aws-sdk/client-s3";
  * Le résultat devient UN message du canal (visible web + mobile) :
  *   - content   : le bloc formaté (titre / objet / corps / versets) ;
  *   - verseRef + verseText : le premier verset (rendu spécial existant) ;
- *   - attachmentUrl : l'enregistrement MP4 (audio ou vidéo) produit par
- *     l'egress LiveKit au stop (cf. /api/yeshua-connect/direct action stop).
+ *   - attachmentUrl : l'enregistrement du direct, stocké dans le stockage
+ *     GITHUB du ministère (upload du client via /direct/upload — V4.52 :
+ *     plus de R2) ; l'URL est donc déjà valide quand le message part.
  *
  * Droits : mêmes rôles que le lancement du direct (admin site OU canal).
- * Si l'objet R2 n'est pas encore finalisé (l'egress met 5-15 s après le
- * stop), on patiente par petits retries — le message part AVEC l'URL dans
- * tous les cas (le lecteur gère un chargement tardif).
  */
 
 const SITE_ADMIN_ROLES = new Set(["SUPER_ADMIN", "ADMIN", "MODERATOR", "ANIMATOR"]);
@@ -86,26 +82,11 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // ─── Finalisation du média (best-effort, ≤ 12 s) ───────────────────
-    // L'egress LiveKit finalise l'upload R2 quelques secondes après le
-    // stop : on patiente par petites répétitions pour livrer un lien VALIDE.
-    let mediaReady: boolean | undefined;
-    let mediaAbsent = false;
-    if (recordingUrl && isR2Configured()) {
-      const key = recordingUrl.replace(/^https?:\/\/[^/]+\//, "").replace(/^\/+/, "");
-      for (let i = 0; i < 4; i++) {
-        try {
-          await getClient().send(
-            new HeadObjectCommand({ Bucket: process.env.R2_BUCKET_NAME || "", Key: key }),
-          );
-          mediaReady = true;
-          break;
-        } catch {
-          if (i < 3) await new Promise((r) => setTimeout(r, 3000));
-        }
-      }
-      if (mediaReady !== true) mediaAbsent = true;
-    }
+    // ─── V4.52 — le fichier vit DÉJÀ dans le stockage GitHub ────────────
+    // L'upload a été fait PAR LE CLIENT avant l'ouverture du formulaire :
+    // l'URL (raw.githubusercontent.com ou releases/download) est immédiatement
+    // valide — plus de finalisation egress à attendre.
+    const mediaReady = !!recordingUrl;
 
     // ─── Bloc de contenu ───────────────────────────────────────────────
     const lignes: string[] = [];
@@ -147,8 +128,7 @@ export async function POST(req: NextRequest) {
       ok: true,
       messageId: message.id,
       createdAt: message.createdAt,
-      mediaReady: mediaReady === true,
-      ...(mediaAbsent ? { warning: "Le fichier du direct est encore en finalisation — le lien fonctionnera dans quelques instants." } : {}),
+      mediaReady,
     });
   } catch (error) {
     console.error("[direct publish] Error:", error);
