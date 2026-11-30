@@ -495,6 +495,15 @@ export function MessagingView() {
   const [profileMemberId, setProfileMemberId] = useState<string | null>(null);
   // ⭐ V3.5 — Blocage en cours (POST/DELETE /blocks) : évite le double-clic.
   const [blockBusy, setBlockBusy] = useState(false);
+  // ⭐ V4.51 — PUBLICATION « EN BLOC » DU DIRECT (demande du pasteur) : à
+  // l'arrêt d'un direct enregistré, le diffuseur remplit titre / objet /
+  // corps / versets puis publie le tout en bloc (message du canal + fichier).
+  const [directPublish, setDirectPublish] = useState<{ recordingUrl: string; audioOnly: boolean } | null>(null);
+  const [publishTitre, setPublishTitre] = useState("");
+  const [publishObjet, setPublishObjet] = useState("");
+  const [publishCorps, setPublishCorps] = useState("");
+  const [publishVersets, setPublishVersets] = useState("");
+  const [publishBusy, setPublishBusy] = useState(false);
   // ⭐ V3.0 — SIDEBAR MOBILE REPLIABLE (façon Telegram/Discord) :
   // sur mobile (<lg), la barre latérale se replie en RAIL D'ICÔNES
   // (avatars des conversations, 68px) pour laisser toute la place à
@@ -3537,7 +3546,7 @@ export function MessagingView() {
   //    puis on REJOINT automatiquement le canal pour diffuser.
   //  - stop  : la diffusion s'arrête pour tout le monde (restent connectés).
   // ═════════════════════════════════════════════════════════════════════
-  const startChannelDirect = useCallback(async () => {
+  const startChannelDirect = useCallback(async (record: boolean) => {
     if (!activeConvId || directSwitching) return;
     setDirectSwitching(true);
     setCallError(null);
@@ -3545,7 +3554,7 @@ export function MessagingView() {
       const res = await fetch(api.url("/api/yeshua-connect/direct"), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ conversationId: activeConvId, action: "start" }),
+        body: JSON.stringify({ conversationId: activeConvId, action: "start", record }),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
@@ -3553,6 +3562,9 @@ export function MessagingView() {
       setVoiceDirectInfo({ active: true, by: currentUserName, byAvatar: currentUserAvatar });
       setChannelDirects(prev => ({ ...prev, [activeConvId]: { by: currentUserName, byAvatar: currentUserAvatar } }));
       showToast("Direct lancé dans le canal — vous diffusez", "success");
+      // ⭐ V4.51 — l'enregistrement peut avoir échoué (quota egress, R2 non
+      // configuré) : le direct démarre quand même, l'erreur est affichée.
+      if (data.recordError) showToast(data.recordError, "error");
       // On n'était pas connecté ? On rejoint le canal pour diffuser.
       if (!voiceChannelConnectedRef.current && joinVoiceChannelRef.current) {
         await joinVoiceChannelRef.current();
@@ -3564,7 +3576,7 @@ export function MessagingView() {
     } finally {
       setDirectSwitching(false);
     }
-  }, [activeConvId, directSwitching, currentUserName, currentUserAvatar]);
+  }, [activeConvId, directSwitching, currentUserName, currentUserAvatar, showToast]);
 
   const stopChannelDirect = useCallback(async () => {
     if (!activeConvId || directSwitching) return;
@@ -3583,14 +3595,70 @@ export function MessagingView() {
         delete next[activeConvId];
         return next;
       });
-      showToast("Direct arrêté", "success");
+      // ⭐ V4.51 — un direct ENREGISTRÉ s'achève par le formulaire de
+      // publication en bloc (titre / objet / corps / versets + fichier).
+      if (data.recorded && data.recordingUrl) {
+        setPublishTitre("");
+        setPublishObjet("");
+        setPublishCorps("");
+        setPublishVersets("");
+        setDirectPublish({
+          recordingUrl: data.recordingUrl,
+          audioOnly: data.recordingAudioOnly === true,
+        });
+        showToast("Direct arrêté — publiez le récapitulatif", "success");
+      } else {
+        showToast("Direct arrêté", "success");
+      }
     } catch (e) {
       console.error("[direct] stop failed:", e);
       showToast("Impossible d'arrêter le direct", "error");
     } finally {
       setDirectSwitching(false);
     }
-  }, [activeConvId, directSwitching]);
+  }, [activeConvId, directSwitching, showToast]);
+
+  /**
+   * ⭐ V4.51 — Publication du récapitulatif du direct : titre, objet,
+   * corps et versets (un par ligne, format « Référence | Texte ») partent
+   * EN BLOC avec le fichier enregistré → un message du canal (web + mobile).
+   */
+  const submitDirectPublish = useCallback(async () => {
+    if (!activeConvId || !directPublish || publishBusy) return;
+    setPublishBusy(true);
+    try {
+      const versets = publishVersets
+        .split("\n")
+        .map((l) => l.trim())
+        .filter(Boolean)
+        .map((l) => {
+          const [ref, ...reste] = l.split("|");
+          return { ref: (ref || "").trim(), texte: reste.join("|").trim() };
+        });
+      const res = await fetch(api.url("/api/yeshua-connect/direct/publish"), {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          conversationId: activeConvId,
+          titre: publishTitre,
+          objet: publishObjet,
+          corps: publishCorps,
+          versets,
+          recordingUrl: directPublish.recordingUrl,
+          recordingAudioOnly: directPublish.audioOnly,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+      setDirectPublish(null);
+      showToast(data.warning || "Récapitulatif du direct publié dans le canal", "success");
+    } catch (e) {
+      console.error("[direct] publish failed:", e);
+      showToast(e instanceof Error ? e.message : "Publication impossible", "error");
+    } finally {
+      setPublishBusy(false);
+    }
+  }, [activeConvId, directPublish, publishBusy, publishTitre, publishObjet, publishCorps, publishVersets, showToast]);
 
   /** Quitte le canal vocal (disconnect — le canal reste persistant côté serveur). */
   const leaveVoiceChannel = useCallback(() => {
@@ -5423,6 +5491,56 @@ export function MessagingView() {
           onInvited={() => { loadConversationsRef.current?.(); }}
           onClose={() => setShowMembersPanel(false)}
         />
+      )}
+
+      {/* ⭐ V4.51 — PUBLICATION « EN BLOC » DU DIRECT (demande du pasteur) :
+          à l'arrêt d'un direct enregistré, le diffuseur note le TITRE,
+          l'OBJET, le CORPS et les VERSETS (copiés de la Bible) ; tout part
+          EN BLOC avec le fichier (audio/vidéo) en UN message du canal,
+          visible web + mobile. */}
+      {directPublish && (
+        <Modal onClose={() => setDirectPublish(null)} title="Publier le récapitulatif du direct">
+          <div className="space-y-3">
+            <p className="text-[11px] text-stone-500 leading-relaxed">
+              🎧 Le fichier du direct ({directPublish.audioOnly ? "audio" : "vidéo"}) est joint
+              automatiquement au message. Renseignez ce que vous souhaitez publier :
+            </p>
+            <input
+              value={publishTitre}
+              onChange={(e) => setPublishTitre(e.target.value)}
+              placeholder="Titre du direct (ex. Étude de Jean 3)"
+              className="w-full p-3 rounded-xl border border-stone-300 bg-stone-50 text-sm text-[#1E0F2B] placeholder:text-stone-400 focus:outline-none focus:border-[#C9A227]"
+            />
+            <input
+              value={publishObjet}
+              onChange={(e) => setPublishObjet(e.target.value)}
+              placeholder="Objet (ex. La nouvelle naissance)"
+              className="w-full p-3 rounded-xl border border-stone-300 bg-stone-50 text-sm text-[#1E0F2B] placeholder:text-stone-400 focus:outline-none focus:border-[#C9A227]"
+            />
+            <textarea
+              value={publishCorps}
+              onChange={(e) => setPublishCorps(e.target.value)}
+              placeholder="Corps du message (résumé, enseignements, annonces…)"
+              rows={4}
+              className="w-full p-3 rounded-xl border border-stone-300 bg-stone-50 text-sm text-[#1E0F2B] placeholder:text-stone-400 focus:outline-none focus:border-[#C9A227] resize-y"
+            />
+            <textarea
+              value={publishVersets}
+              onChange={(e) => setPublishVersets(e.target.value)}
+              placeholder={"Versets de la Bible — une ligne par verset :\nJean 3:16 | Car Dieu a tant aimé le monde…\nPsaume 133:1 | Voici, oh! combien il est agréable…"}
+              rows={4}
+              className="w-full p-3 rounded-xl border border-stone-300 bg-stone-50 text-sm text-[#1E0F2B] placeholder:text-stone-400 focus:outline-none focus:border-[#C9A227] resize-y font-mono text-xs"
+            />
+            <button
+              onClick={submitDirectPublish}
+              disabled={publishBusy || (!publishTitre.trim() && !publishObjet.trim() && !publishCorps.trim() && !publishVersets.trim())}
+              className="w-full py-3 rounded-xl bg-[#2A0E3D] text-[#DDBE55] text-sm font-bold hover:bg-[#3D1A54] transition-colors disabled:opacity-50 flex items-center justify-center gap-2"
+            >
+              {publishBusy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Radio className="w-4 h-4" />}
+              Publier dans le canal
+            </button>
+          </div>
+        </Modal>
       )}
 
       {/* ⭐ V3.5 — PROFIL COMPLET D'UN MEMBRE (au clic dans le panneau) :
@@ -8280,7 +8398,8 @@ function VoiceChannelView({
   /** ⭐ V3.1 — Direct INTRA-CANAL en cours (null si aucun). */
   channelDirect?: { by: string; byAvatar?: string; isMe: boolean } | null;
   directSwitching?: boolean;
-  onStartDirect?: () => void;
+  /** ⭐ V4.51 — record=true → l'enregistrement serveur (egress → R2) est demandé. */
+  onStartDirect?: (record: boolean) => void;
   onStopDirect?: () => void;
   activeSpeakerIds?: Set<string>;
   audioPlaybackBlocked?: boolean;
@@ -8296,6 +8415,10 @@ function VoiceChannelView({
   const canSwitchMode =
     VOICE_MODE_ADMIN_ROLES.has(currentUserRole || "") ||
     VOICE_MODE_ADMIN_ROLES.has(myChannelRole || "");
+
+  // ⭐ V4.51 — DEMANDE DU PASTEUR : au clic sur « Lancer un direct », la
+  // question « faut-il enregistrer ? » est posée AVANT le lancement.
+  const [askRecord, setAskRecord] = useState(false);
 
   return (
     <div className="flex-1 flex flex-col overflow-hidden bg-gradient-to-b from-[#2A0E3D]/5 to-[#FAF6EF]/30">
@@ -8528,16 +8651,50 @@ function VoiceChannelView({
             {/* ⭐ V3.1 — « Lancer un direct » DANS LE CANAL (plus aucune
                 redirection vers /admin/lives — le module Live est une autre
                 chose) : l'admin démarre une diffusion intra-canal et
-                rejoint automatiquement le canal pour diffuser. */}
+                rejoint automatiquement le canal pour diffuser.
+                ⭐ V4.51 — la question « enregistrer ? » est posée d'abord. */}
             {canSwitchMode && onStartDirect ? (
-              <button
-                onClick={onStartDirect}
-                disabled={directSwitching}
-                className="w-full py-3 bg-[#2A0E3D] text-[#DDBE55] rounded-xl text-sm font-bold hover:bg-[#3D1A54] flex items-center justify-center gap-2 transition-colors shadow-md disabled:opacity-60"
-              >
-                {directSwitching ? <Loader2 className="w-4 h-4 animate-spin" /> : <Radio className="w-4 h-4" />}
-                Lancer un direct dans le canal
-              </button>
+              askRecord ? (
+                <div className="w-full p-4 rounded-xl bg-[#FAF6EF] border border-[#C9A227]/40 space-y-3 text-left">
+                  <p className="text-xs font-bold text-[#1E0F2B]">Enregistrer ce direct ?</p>
+                  <p className="text-[11px] text-[#8A8378] leading-relaxed">
+                    Le fichier ({videoMode ? "vidéo" : "audio"}) du direct sera sauvegardé, puis
+                    publiable en bloc — titre, objet, corps et versets — à la fin du direct.
+                  </p>
+                  <div className="flex gap-2 flex-wrap">
+                    <button
+                      onClick={() => { setAskRecord(false); onStartDirect(true); }}
+                      disabled={directSwitching}
+                      className="flex-1 min-w-[120px] py-2.5 rounded-lg bg-[#2A0E3D] text-[#DDBE55] text-xs font-bold hover:bg-[#3D1A54] transition-colors disabled:opacity-60 flex items-center justify-center gap-1.5"
+                    >
+                      {directSwitching ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Radio className="w-3.5 h-3.5" />}
+                      Oui, enregistrer
+                    </button>
+                    <button
+                      onClick={() => { setAskRecord(false); onStartDirect(false); }}
+                      disabled={directSwitching}
+                      className="flex-1 min-w-[120px] py-2.5 rounded-lg bg-white border border-stone-300 text-[#1E0F2B] text-xs font-bold hover:bg-stone-50 transition-colors disabled:opacity-60"
+                    >
+                      Non, sans enregistrement
+                    </button>
+                    <button
+                      onClick={() => setAskRecord(false)}
+                      className="px-3 py-2.5 rounded-lg text-xs text-stone-500 hover:bg-stone-100 transition-colors"
+                    >
+                      Annuler
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <button
+                  onClick={() => setAskRecord(true)}
+                  disabled={directSwitching}
+                  className="w-full py-3 bg-[#2A0E3D] text-[#DDBE55] rounded-xl text-sm font-bold hover:bg-[#3D1A54] flex items-center justify-center gap-2 transition-colors shadow-md disabled:opacity-60"
+                >
+                  {directSwitching ? <Loader2 className="w-4 h-4 animate-spin" /> : <Radio className="w-4 h-4" />}
+                  Lancer un direct dans le canal
+                </button>
+              )
             ) : (
               <div className="p-4 rounded-xl bg-[#FAF6EF] border border-[#C9A227]/25 flex flex-col items-center gap-2">
                 <Radio className="w-5 h-5 text-[#8A8378]/60" />
