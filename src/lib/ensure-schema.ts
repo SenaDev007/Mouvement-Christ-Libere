@@ -1511,6 +1511,37 @@ export function ensureStaffSpaces(): Promise<void> {
         'CREATE INDEX IF NOT EXISTS "MinistryAnnouncement_type_idx" ON "MinistryAnnouncement"("type")'
       );
 
+      // ⑦-ter V4.54 — Galerie photos (slide « Galerie » du Hero, page
+      // publique /galerie, mobile) et paramètres du site (contacts de don
+      // éditables au back-office — numéros plus jamais codés en dur).
+      await db.$executeRawUnsafe(`
+        CREATE TABLE IF NOT EXISTS "GalleryPhoto" (
+          "id" TEXT NOT NULL,
+          "imageUrl" TEXT NOT NULL,
+          "titre" TEXT,
+          "legende" TEXT,
+          "ordre" INTEGER NOT NULL DEFAULT 0,
+          "isPublished" BOOLEAN NOT NULL DEFAULT true,
+          "createdAt" TIMESTAMPTZ NOT NULL DEFAULT now(),
+          "updatedAt" TIMESTAMPTZ NOT NULL DEFAULT now(),
+          CONSTRAINT "GalleryPhoto_pkey" PRIMARY KEY ("id")
+        )`
+      );
+      await db.$executeRawUnsafe(
+        'CREATE INDEX IF NOT EXISTS "GalleryPhoto_isPublished_idx" ON "GalleryPhoto"("isPublished")'
+      );
+      await db.$executeRawUnsafe(
+        'CREATE INDEX IF NOT EXISTS "GalleryPhoto_ordre_idx" ON "GalleryPhoto"("ordre")'
+      );
+      await db.$executeRawUnsafe(`
+        CREATE TABLE IF NOT EXISTS "SiteSetting" (
+          "key" TEXT NOT NULL,
+          "value" TEXT NOT NULL,
+          "updatedAt" TIMESTAMPTZ NOT NULL DEFAULT now(),
+          CONSTRAINT "SiteSetting_pkey" PRIMARY KEY ("key")
+        )`
+      );
+
       // ⑧ V3.74 — Flux de bout en bout des demandes de rencontre :
       //    · source (SITE = formulaire public pré-rempli / MANUEL =
       //      présentiel, saisie secrétaire) ;

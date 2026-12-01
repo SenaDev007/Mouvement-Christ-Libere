@@ -37,7 +37,13 @@ import {
   MessageCircle,
   Smartphone,
   PlayCircle,
+  Camera,
 } from "lucide-react";
+import {
+  CONTACTS_DON_DEFAUTS,
+  lienWa,
+  type ContactsDon,
+} from "@/lib/contacts-don-partages";
 
 /** Publication telle que servie par listerPublicationsHero() (serveur). */
 export interface PublicationHero {
@@ -53,6 +59,15 @@ export interface PublicationHero {
   isFeatured: boolean;
   publishedAt: Date | string | null;
   createdAt: Date | string;
+}
+
+/** Photo de la galerie telle que servie par listerPhotosGalerie() (serveur). */
+export interface PhotoGalerieHero {
+  id: string;
+  imageUrl: string;
+  titre: string | null;
+  legende: string | null;
+  ordre: number;
 }
 
 const REGISTRES = {
@@ -268,6 +283,135 @@ export function SlidePublications({
 }
 
 /* ═══════════════════════════════════════════════════════════════════════
+   ⭐ V4.54 — PAGE HERO « GALERIE » — directive du pasteur : les photos de
+   la galerie DÉFILENT chaque 5 SECONDES avec les TEXTES qui les
+   accompagnent (légendes paramétrées au back-office /admin/galerie) et la
+   slide reste environ UNE MINUTE avant de passer à la page suivante.
+   Le défilement interne (5 s) est piloté par la landing ; le CTA ouvre la
+   page publique /galerie.
+   ═══════════════════════════════════════════════════════════════════════ */
+
+export function SlideGalerie({
+  photos,
+  index,
+}: {
+  photos: PhotoGalerieHero[];
+  index: number;
+}) {
+  if (photos.length === 0) return null;
+  const photo = photos[Math.min(index, photos.length - 1)];
+
+  return (
+    <section className="relative min-h-[90vh] flex items-center justify-center pt-24 pb-16 overflow-hidden bg-primary-deep text-white">
+      {/* 1. Fond : la photo active en PLEIN ÉCRAN (défilement toutes les 5 s) */}
+      <div className="absolute inset-0 z-0">
+        <motion.div
+          key={photo.id}
+          initial={{ opacity: 0, scale: 1.05 }}
+          animate={{ opacity: 1, scale: 1 }}
+          transition={{ duration: 0.9, ease: "easeOut" }}
+          className="absolute inset-0"
+        >
+          <Image
+            src={photo.imageUrl}
+            alt={photo.titre || photo.legende || "Photo de la galerie du ministère"}
+            fill
+            sizes="100vw"
+            className="object-cover object-center"
+            unoptimized
+          />
+        </motion.div>
+        {/* Dégradé de lecture (texte toujours lisible sur la photo) */}
+        <div className="absolute inset-0 bg-gradient-to-t from-[#1A0826] via-[#1A0826]/35 to-[#1A0826]/60" />
+      </div>
+
+      {/* 2. Textes accompagnant la photo (paramétrés au back-office) */}
+      <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10 w-full">
+        <div className="flex flex-col items-center text-center">
+          <motion.div
+            initial={{ opacity: 0, y: 15 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.5, ease: "easeOut" }}
+            className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-accent-yellow text-primary-deep font-sans font-black text-xs uppercase tracking-wider mb-5 shadow-lg"
+          >
+            <Camera className="w-4 h-4 shrink-0" />
+            Galerie
+            {photos.length > 1 && (
+              <span className="ml-1 px-2 py-0.5 rounded-full bg-primary-deep/20 text-[10px] font-bold normal-case tracking-normal">
+                {index + 1} / {photos.length}
+              </span>
+            )}
+          </motion.div>
+
+          {/* Titre court de la photo (facultatif) */}
+          {photo.titre && (
+            <motion.h2
+              key={`titre-${photo.id}`}
+              initial={{ opacity: 0, y: 20 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.6, ease: "easeOut" }}
+              className="font-serif font-extrabold text-2xl sm:text-3xl md:text-4xl tracking-tight leading-tight mb-4"
+            >
+              {photo.titre}
+            </motion.h2>
+          )}
+
+          {/* LE TEXTE ACCOMPAGNANT (légende) — paramétrable au back-office */}
+          {photo.legende && (
+            <motion.p
+              key={`legende-${photo.id}`}
+              initial={{ opacity: 0, y: 20 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.6, delay: 0.15, ease: "easeOut" }}
+              className="font-serif italic text-base sm:text-lg md:text-xl text-[#FAF6EF]/95 leading-relaxed whitespace-pre-line mb-8 drop-shadow-[0_2px_4px_rgba(0,0,0,0.5)]"
+            >
+              {photo.legende}
+            </motion.p>
+          )}
+
+          <motion.div
+            initial={{ opacity: 0, y: 20 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.6, delay: 0.35, ease: "easeOut" }}
+            className="flex flex-col sm:flex-row items-center gap-4"
+          >
+            <Link
+              href="/galerie"
+              className="inline-flex items-center gap-2 px-8 py-3.5 rounded-full bg-accent-yellow text-primary-deep font-sans font-bold text-sm shadow-xl hover:bg-gold-light transition-colors"
+            >
+              Voir toute la galerie
+              <ArrowRight className="w-4 h-4 shrink-0" />
+            </Link>
+            {photos.length > 1 && (
+              <span className="text-xs text-gray-200 font-sans">
+                Les photos défilent automatiquement toutes les 5 secondes
+              </span>
+            )}
+          </motion.div>
+
+          {/* Points internes (une photo par point) */}
+          {photos.length > 1 && (
+            <div className="flex items-center gap-1.5 mt-6">
+              {photos.map((p, i) => (
+                <span
+                  key={p.id}
+                  className={`h-1.5 rounded-full transition-all duration-300 ${
+                    i === index ? "w-6 bg-accent-yellow" : "w-1.5 bg-white/30"
+                  }`}
+                />
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* Diviseur de section incliné (ivoire) — identique aux autres pages */}
+      <div className="absolute bottom-0 left-0 right-0 h-8 bg-cream" style={{ clipPath: "polygon(0 100%, 100% 100%, 100% 0)" }} />
+    </section>
+  );
+}
+
+/* ═══════════════════════════════════════════════════════════════════════
    CONTRÔLES DU HERO — flèches + points étiquetés des 3 pages
    ═══════════════════════════════════════════════════════════════════════ */
 
@@ -416,7 +560,18 @@ export function CommunauteSection() {
    (violet impérial + or sacré, mêmes textes, numéros WhatsApp cliquables).
    ═══════════════════════════════════════════════════════════════════════ */
 
-export function DonationSection() {
+export function DonationSection({
+  contacts = CONTACTS_DON_DEFAUTS,
+}: {
+  /* ⭐ V4.54 — contacts de don ÉDITABLES au back-office (/admin/parametres)
+     : la page serveur lit la table SiteSetting (« contacts_don ») et les
+     passe ICI — les numéros ne sont plus jamais codés en dur. */
+  contacts?: ContactsDon;
+}) {
+  // Deux cartes wa.me construites depuis les contacts (défauts = affiche).
+  const cartes = [contacts.reine, contacts.afrika].filter(
+    (c) => c && c.telephone && lienWa(c.telephone)
+  );
   return (
     <section id="donation" className="py-24 bg-primary-deep relative overflow-hidden">
       {/* Halos style affiche */}
@@ -444,44 +599,33 @@ export function DonationSection() {
                 Pour tous vos dons et soutiens pour l&apos;œuvre de Dieu.
               </p>
 
-              {/* Les deux numéros — LIENS WHATSAPP CLIQUABLES */}
+              {/* Les numéros — LIENS WHATSAPP CLIQUABLES (éditables au
+                  back-office : /admin/parametres → SiteSetting) */}
               <div className="mt-7 space-y-3.5 text-left">
-                <a
-                  href="https://wa.me/2250788880353"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="flex items-center gap-4 px-5 py-3.5 rounded-2xl bg-[#FAF3DC] border-2 border-accent-yellow shadow-lg hover:bg-white transition-colors group"
-                >
-                  <span className="flex items-center justify-center w-11 h-11 rounded-full bg-[#5B7052] text-white shrink-0 group-hover:scale-105 transition-transform">
-                    <MessageCircle className="w-5 h-5" />
-                  </span>
-                  <span className="min-w-0">
-                    <span className="block font-serif text-lg sm:text-xl font-black text-[#2A0E3D] leading-tight">
-                      +225 07 88 88 03 53
-                    </span>
-                    <span className="block text-xs font-semibold text-[#A3821C] uppercase tracking-wide mt-0.5">
-                      Sœur Reine · WhatsApp
-                    </span>
-                  </span>
-                </a>
-                <a
-                  href="https://wa.me/2250142762017"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="flex items-center gap-4 px-5 py-3.5 rounded-2xl bg-[#FAF3DC] border-2 border-accent-yellow shadow-lg hover:bg-white transition-colors group"
-                >
-                  <span className="flex items-center justify-center w-11 h-11 rounded-full bg-[#5B7052] text-white shrink-0 group-hover:scale-105 transition-transform">
-                    <MessageCircle className="w-5 h-5" />
-                  </span>
-                  <span className="min-w-0">
-                    <span className="block font-serif text-lg sm:text-xl font-black text-[#2A0E3D] leading-tight">
-                      +225 01 42 76 20 17
-                    </span>
-                    <span className="block text-xs font-semibold text-[#A3821C] uppercase tracking-wide mt-0.5">
-                      Sœur Afrika · WhatsApp
-                    </span>
-                  </span>
-                </a>
+                {cartes.map((contact) => {
+                  const lien = lienWa(contact.telephone) || "#";
+                  return (
+                    <a
+                      key={`${contact.nom}-${contact.telephone}`}
+                      href={lien}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="flex items-center gap-4 px-5 py-3.5 rounded-2xl bg-[#FAF3DC] border-2 border-accent-yellow shadow-lg hover:bg-white transition-colors group"
+                    >
+                      <span className="flex items-center justify-center w-11 h-11 rounded-full bg-[#5B7052] text-white shrink-0 group-hover:scale-105 transition-transform">
+                        <MessageCircle className="w-5 h-5" />
+                      </span>
+                      <span className="min-w-0">
+                        <span className="block font-serif text-lg sm:text-xl font-black text-[#2A0E3D] leading-tight">
+                          {contact.telephone}
+                        </span>
+                        <span className="block text-xs font-semibold text-[#A3821C] uppercase tracking-wide mt-0.5">
+                          {contact.nom} · WhatsApp
+                        </span>
+                      </span>
+                    </a>
+                  );
+                })}
               </div>
 
               <p className="font-serif italic text-sm sm:text-base text-accent-yellow mt-6">

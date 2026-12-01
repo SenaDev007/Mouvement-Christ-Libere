@@ -4,6 +4,8 @@ import { photosServiteurs } from "@/lib/servant-photos";
 import { LandingView } from "@/components/site/landing-view";
 import { JsonLd, ORGANISATION_MCL } from "@/components/site/json-ld";
 import { listerPublicationsHero } from "@/lib/staff-space/annonces";
+import { listerPhotosGalerie } from "@/lib/galerie";
+import { lireContactsDon } from "@/lib/parametres";
 import { ensureStaffSpaces } from "@/lib/ensure-schema";
 
 /**
@@ -18,9 +20,13 @@ import { ensureStaffSpaces } from "@/lib/ensure-schema";
  * puis photo « cadre doré » de la page du serviteur, repli statique)
  * écrase les photos des cartes serviteurs de la landing.
  *
- * ⭐ V4.53 — HERO 3 PAGES : charge aussi les ANNONCES et ACTUALITÉS
+ * ⭐ V4.53 — HERO multi-pages : charge aussi les ANNONCES et ACTUALITÉS
  * publiées (back-office « rédaction » — mise en avant en tête) pour le
  * défilement automatique de la section Hero.
+ *
+ * ⭐ V4.54 — page GALERIE (photos publiées, défilement 5 s, slide d'une
+ * minute) et CONTACTS DE DON éditables (/admin/parametres → table
+ * SiteSetting — repli sur les défauts de l'affiche si absents).
  */
 export const dynamic = "force-dynamic";
 
@@ -37,12 +43,16 @@ export const metadata: Metadata = {
 };
 
 export default async function Home() {
-  const [hero, photos, publications] = await Promise.all([
+  const [hero, photos, publications, galerie, contactsDon] = await Promise.all([
     getHero("landing"),
     photosServiteurs(),
     // Colonnes V4.53 garanties avant la première lecture (type, lead,
     // imageUrl, videoUrl…), puis publications PUBLIÉES du back-office.
     ensureStaffSpaces().then(() => listerPublicationsHero()).catch(() => ({ annonces: [], actualites: [] })),
+    // ⭐ V4.54 — photos de la galerie publiées (table GalleryPhoto).
+    listerPhotosGalerie().catch(() => []),
+    // ⭐ V4.54 — contacts de don éditables (SiteSetting « contacts_don »).
+    lireContactsDon().catch(() => null),
   ]);
   hero.data.pamPhoto = photos.afrika;
   hero.data.kongoPhoto = photos.kongo;
@@ -65,7 +75,12 @@ export default async function Home() {
           },
         }}
       />
-      <LandingView hero={hero} publications={publications} />
+      <LandingView
+        hero={hero}
+        publications={publications}
+        photosGalerie={galerie}
+        contactsDon={contactsDon ?? undefined}
+      />
     </>
   );
 }

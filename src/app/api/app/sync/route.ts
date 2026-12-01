@@ -13,6 +13,7 @@ import {
 import { categorizeVideo, estRubrique } from "@/lib/video-rubrics";
 import { extraireTiktokId } from "@/lib/tiktok";
 import { publierAnnoncesEchues, listerPublicationsHero } from "@/lib/staff-space/annonces";
+import { lireContactsDon } from "@/lib/parametres";
 import { COUNTRIES } from "@/lib/data/countries";
 
 /**
@@ -287,6 +288,27 @@ export async function GET() {
           isFeatured: a.isFeatured,
           publishedAt: a.publishedAt?.toISOString() || a.createdAt?.toISOString() || "",
         })),
+        // ⭐ V4.54 — GALERIE PHOTOS (slide Hero mobile, carrousel d'accueil,
+        // écran /app/galerie) : chaque photo porte SON TEXTE ACCOMPAGNANT
+        // paramétré au back-office (/admin/galerie) — directive du pasteur :
+        // « les photos défilent chaque 5 secondes avec des textes ».
+        galerie: (await db.galleryPhoto.findMany({
+          where: { isPublished: true },
+          orderBy: [{ ordre: "asc" }, { createdAt: "desc" }],
+          take: 30,
+          select: {
+            id: true,
+            imageUrl: true,
+            titre: true,
+            legende: true,
+            ordre: true,
+          },
+        }).catch(() => [])),
+        // ⭐ V4.54 — CONTACTS DE DON éditables (/admin/parametres →
+        // SiteSetting « contacts_don ») : la page Contribuer du mobile
+        // affiche ces numéros — plus jamais codés en dur (repli sur les
+        // défauts de l'affiche si la clé est absente).
+        contacts: await lireContactsDon(),
         lives: {
           enCours: liveEnCours
             ? {

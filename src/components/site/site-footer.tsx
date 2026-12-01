@@ -14,6 +14,8 @@ const FOOTER_LINKS = {
       { label: "Vidéos & Lives", href: "/videos" },
       // ⭐ V3.79 — Page dédiée Adoration & Louanges (Afrika, chantre de l'Éternel).
       { label: "Adoration & Louanges", href: "/adoration-louanges" },
+      // ⭐ V4.54 — Galerie photos du ministère (slide Hero + page publique).
+      { label: "Galerie", href: "/galerie" },
       { label: "Bible interconnectée", href: "/bible" },
       { label: "Calendrier biblique 364", href: "/calendrier-biblique" },
     ],

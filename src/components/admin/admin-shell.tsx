@@ -32,6 +32,8 @@ import {
   Wallet,
   CreditCard,
   HeartHandshake,
+  Images,
+  Settings,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useEffect, useState } from "react";
@@ -58,6 +60,9 @@ const NAV_SECTIONS = [
       // ⭐ V3.45 — Sections hero paramétrables (photos + textes de
       // toutes les bannières du site public)
       { label: "Sections Hero", href: "/admin/heroes", icon: ImageIcon },
+      // ⭐ V4.54 — Galerie photos : slide « Galerie » du Hero (photos +
+      // textes accompagnant — défilement 5 s, slide d'une minute).
+      { label: "Galerie", href: "/admin/galerie", icon: Images },
     ],
   },
   {
@@ -105,6 +110,9 @@ const NAV_SECTIONS = [
       // transmises par la secrétaire (validation → notification).
       { label: "Demandes reçues", href: "/admin/demandes", icon: Inbox },
       { label: "Dons", href: "/admin/donations", icon: Heart },
+      // ⭐ V4.54 — Paramètres du site : contacts de don éditables (Sœur
+      // Reine / Sœur Afrika — les numéros ne sont plus codés en dur).
+      { label: "Paramètres dons", href: "/admin/parametres", icon: Settings },
       // ⭐ V3.83 — Configuration des passerelles de paiement (FedaPay /
       // Paystack : clés API chiffrées, webhooks, activation, test) —
       // réservée aux super admins (Pasteur Kongo & Sœur Afrika).

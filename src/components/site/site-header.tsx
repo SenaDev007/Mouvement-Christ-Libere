@@ -35,6 +35,8 @@ const NAV_GROUPS = [
       // l'Éternel) : clips, adoration et louanges jouables sur place.
       { label: "Adoration & Louanges", href: "/adoration-louanges" },
       { label: "Calendrier 364", href: "/calendrier-biblique" },
+      // ⭐ V4.54 — Galerie photos du ministère (slide Hero + page publique).
+      { label: "Galerie", href: "/galerie" },
     ],
   },
   {

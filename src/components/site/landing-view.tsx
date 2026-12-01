@@ -28,11 +28,14 @@ import { SoumissionTemoignage } from "@/components/site/soumission-temoignage";
 import { LecteurAudioTemoignage } from "@/components/site/lecteur-audio-temoignage";
 import {
   SlidePublications,
+  SlideGalerie,
   ControlesHero,
   CommunauteSection,
   DonationSection,
   type PublicationHero,
+  type PhotoGalerieHero,
 } from "@/components/site/hero-pages";
+import type { ContactsDon } from "@/lib/contacts-don-partages";
 import {
   Sparkles, BookOpen, FileText, Video, Users, ArrowRight,
   Music, Globe2, ScrollText, Heart, Infinity as InfinityIcon, Mountain,
@@ -370,12 +373,18 @@ function RangeeTemoignages({
 export function LandingView({
   hero,
   publications,
+  photosGalerie,
+  contactsDon,
 }: {
   hero: HeroConfig;
   /* ⭐ V4.53 — annonces & actualités publiées (back-office) pour le
      défilement du Hero. Serveur → client, force-dynamic : toute
      publication sortie du back-office défile immédiatement. */
   publications: { annonces: PublicationHero[]; actualites: PublicationHero[] };
+  /* ⭐ V4.54 — photos de la GALERIE (page Hero dédiée, défilement 5 s) et
+     contacts de don éditables (bannière DONATION — plus jamais codés en dur). */
+  photosGalerie: PhotoGalerieHero[];
+  contactsDon?: ContactsDon;
 }) {
   const [statsData, setStatsData] = useState<Record<string, number> | null>(null);
   const [temoignages, setTemoignages] = useState<CarteTemoignage[]>([]);
@@ -384,19 +393,25 @@ export function LandingView({
     useMarqueePauseToucher();
   const d = hero.data;
 
-  /* ⭐ V4.53 — HERO 3 PAGES : état du défilement automatique.
+  /* ⭐ V4.53/V4.54 — HERO MULTI-PAGES : état du défilement automatique.
      · pagesHero : pages réellement disponibles (l'Accueil existe toujours ;
-       les pages Annonces / Actualités n'apparaissent que si le back-office
-       a déjà publié) ;
-     · défilement EXTERNE : une page toutes les 14 s ;
+       Annonces / Actualités n'apparaissent que si le back-office a publié ;
+       la page GALERIE n'apparaît que si la galerie a des photos) ;
+     · défilement EXTERNE : durée PAR PAGE — Accueil / Annonces /
+       Actualités : 14 s ; GALERIE : une MINUTE (directive du pasteur,
+       le temps que les photos de la galerie défilent) ;
      · défilement INTERNE : une publication toutes les 7 s dans les pages
-       Annonces et Actualités (on voit les publications défiler) ;
+       Annonces / Actualités — UNE PHOTO toutes les 5 SECONDES dans la
+       page Galerie (avec son texte accompagnant, paramétré au
+       back-office /admin/galerie) ;
      · pause au survol ET au toucher (même exigence que les marquees V4.48). */
   const annoncesHero = publications?.annonces ?? [];
   const actualitesHero = publications?.actualites ?? [];
+  const galerieHero = photosGalerie ?? [];
   const [pageHero, setPageHero] = useState(0);
   const [indexAnnonce, setIndexAnnonce] = useState(0);
   const [indexActualite, setIndexActualite] = useState(0);
+  const [indexGalerie, setIndexGalerie] = useState(0);
   const [pauseHero, setPauseHero] = useState(false);
 
   const pagesHero = useMemo(() => {
@@ -405,22 +420,33 @@ export function LandingView({
     ];
     if (annoncesHero.length > 0) pages.push({ cle: "annonces", libelle: "Annonces" });
     if (actualitesHero.length > 0) pages.push({ cle: "actualites", libelle: "Actualités" });
+    // ⭐ V4.54 — page Galerie (photos + textes accompagnant, défilement 5 s).
+    if (galerieHero.length > 0) pages.push({ cle: "galerie", libelle: "Galerie" });
     return pages;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [annoncesHero.length, actualitesHero.length]);
+  }, [annoncesHero.length, actualitesHero.length, galerieHero.length]);
 
   const pageHeroSure = Math.min(pageHero, pagesHero.length - 1);
   const cleActive = pagesHero[pageHeroSure]?.cle ?? "accueil";
 
+  // ⭐ V4.54 — durée d'affichage PAR PAGE : la galerie reste UNE MINUTE
+  // (60 s = 12 photos × 5 s) avant de passer à la page suivante ; les
+  // autres pages restent à 14 s. setTimeout (et non setInterval) : le
+  // minuteur redémarre à chaque page affichée et à chaque reprise après pause.
   useEffect(() => {
     if (pauseHero || pagesHero.length <= 1) return;
-    const t = setInterval(
+    const dureePage =
+      cleActive === "galerie"
+        ? 60000
+        : 14000;
+    const t = setTimeout(
       () => setPageHero((p) => (p + 1) % pagesHero.length),
-      14000
+      dureePage
     );
-    return () => clearInterval(t);
-  }, [pauseHero, pagesHero.length]);
+    return () => clearTimeout(t);
+  }, [pauseHero, pagesHero.length, cleActive]);
 
+  // Défilement interne des publications (7 s) — Annonces / Actualités.
   useEffect(() => {
     if (pauseHero) return;
     const t = setInterval(() => {
@@ -433,6 +459,17 @@ export function LandingView({
     }, 7000);
     return () => clearInterval(t);
   }, [pauseHero, annoncesHero.length, actualitesHero.length]);
+
+  // ⭐ V4.54 — Défilement interne de la GALERIE : UNE PHOTO toutes les
+  // 5 SECONDES (directive du pasteur), avec son texte accompagnant.
+  useEffect(() => {
+    if (pauseHero || galerieHero.length <= 1) return;
+    const t = setInterval(
+      () => setIndexGalerie((i) => (i + 1) % galerieHero.length),
+      5000
+    );
+    return () => clearInterval(t);
+  }, [pauseHero, galerieHero.length]);
 
 
   useEffect(() => {
@@ -702,6 +739,13 @@ export function LandingView({
             index={indexActualite}
             type="actualite"
           />
+        )}
+
+        {/* ── Page 4 : la GALERIE (⭐ V4.54 — les photos défilent chaque
+            5 secondes avec leur texte accompagnant ; la page reste une
+            minute avant de passer à la suivante) ── */}
+        {cleActive === "galerie" && (
+          <SlideGalerie photos={galerieHero} index={indexGalerie} />
         )}
           </motion.div>
         </AnimatePresence>
@@ -1192,11 +1236,11 @@ export function LandingView({
       </section>
 
       {/* ══════════════════════════════════════════════════════════
-          DONATION (⭐ V4.53 — alignée sur l'affiche officielle :
-          violet impérial + or, les deux numéros WhatsApp cliquables —
-          Sœur Reine · Sœur Afrika)
+          DONATION (⭐ V4.53 — alignée sur l'affiche officielle : violet
+          impérial + or ; ⭐ V4.54 — les NUMÉROS sont éditables au
+          back-office /admin/parametres, plus jamais codés en dur)
           ══════════════════════════════════════════════════════════ */}
-      <DonationSection />
+      <DonationSection contacts={contactsDon} />
     </div>
   );
 }

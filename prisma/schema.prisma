@@ -1194,6 +1194,41 @@ model MinistryAnnouncement {
   @@index([type])
 }
 
+// --- V4.54 — Galerie photos du ministère (slide « Galerie » du Hero) ---
+
+// Chaque photo porte SON TEXTE ACCOMPAGNANT (légende) paramétré au
+// back-office au moment de l'ajout — directive du pasteur : « on va voir
+// les photos défiler chaque 5 secondes avec des textes qui accompagnent ».
+// L'ordre (ordre asc) est l'ordre de défilement ; les photos publiées
+// alimentent la slide Galerie du Hero (maintenue ~1 minute), la page
+// publique /galerie, le carrousel d'accueil et l'écran galerie du mobile.
+model GalleryPhoto {
+  id          String   @id @default(cuid())
+  imageUrl    String   // fichier image (stockage GitHub du ministère)
+  titre       String?  // titre court affiché au-dessus de la légende
+  legende     String?  // texte accompagnant la photo (paramétrable)
+  ordre       Int      @default(0) // ordre de défilement (asc)
+  isPublished Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([isPublished])
+  @@index([ordre])
+}
+
+// --- V4.54 — Paramètres du site (clé/valeur, éditables au back-office) ---
+
+// Réglages éditables sans redéploiement. Premier usage : les NUMÉROS DE
+// DON (Sœur Reine / Sœur Afrika) stockés sous la clé unique
+// « contacts_don » en JSON — directive du pasteur : « on suppose qu'on
+// puisse changer de numéro après ». Les autres clés suivront la même
+// mécanique (clé unique + valeur JSON/texte + repli sur les défauts).
+model SiteSetting {
+  key       String   @id
+  value     String   @db.Text
+  updatedAt DateTime @updatedAt
+}
+
 // --- V3.66 — Trésorerie : journal des recettes et dépenses ---
 
 // Chaque mouvement (don, offrande, dîme, charge, achat…) est saisi ligne

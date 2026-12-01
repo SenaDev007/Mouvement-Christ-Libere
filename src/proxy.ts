@@ -28,6 +28,11 @@ const ADMIN_API_AVEC_GARDE_PROPRE = [
   "/admin/api/paiements",
   "/admin/api/annonces",
   "/admin/api/studio",
+  // ⭐ V4.54 — Galerie photos (slide Hero + page publique) et Paramètres
+  // du site (contacts de don éditables — numéros plus jamais codés en
+  // dur) : garde exigerSession SUPER_ADMIN — 401/403 JSON.
+  "/admin/api/galerie",
+  "/admin/api/parametres",
 ];
 
 // ⭐ V3.44 — Back-office sur son propre sous-domaine : admin.mouvementchristlibere.com

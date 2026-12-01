@@ -22,6 +22,12 @@ import {
   Clock3,
   MessageCircle,
 } from "lucide-react";
+import {
+  CONTACTS_DON_DEFAUTS,
+  lienWa,
+  type ContactDon,
+  type ContactsDon,
+} from "@/lib/contacts-don-partages";
 import { cn } from "@/lib/utils";
 
 /**
@@ -188,7 +194,22 @@ function formaterFcfa(montant: number): string {
     .replace(/\B(?=(\d{3})+(?!\d))/g, "\u202F");
 }
 
-export function ContribuerView({ hero }: { hero: HeroConfig }) {
+export function ContribuerView({
+  hero,
+  contactsDon,
+}: {
+  hero: HeroConfig;
+  /* ⭐ V4.54 — contacts de don ÉDITABLES (/admin/parametres → SiteSetting,
+     passés par la page serveur) : les numéros de la bannière DONATION ne
+     sont plus codés en dur — défauts = affiche officielle en repli. */
+  contactsDon?: ContactsDon;
+}) {
+  // Cartes WhatsApp de la bannière DONATION (défauts = affiche officielle),
+  // filtrées pour ne JAMAIS rendre un lien wa.me invalide.
+  const contacts = contactsDon ?? CONTACTS_DON_DEFAUTS;
+  const cartesContacts: ContactDon[] = [contacts.reine, contacts.afrika].filter(
+    (c) => c && c.telephone && lienWa(c.telephone)
+  );
   const [typeDon, setTypeDon] = useState<TypeDon>("don");
   const [montantChoisi, setMontantChoisi] = useState<number | null>(5000);
   const [montantLibre, setMontantLibre] = useState("");
@@ -392,9 +413,11 @@ export function ContribuerView({ hero }: { hero: HeroConfig }) {
           ⭐ V4.53 — REFONTE alignée sur l'affiche officielle du ministère :
           violet impérial + or sacré, titre « DONATION », les MÊMES textes
           (« Pour tous vos dons et soutiens pour l'œuvre de Dieu. » /
-          « Ensemble, soutenons l'œuvre de Dieu ! ») et les DEUX numéros
-          WhatsApp CLIQUABLES — Sœur Reine : +225 07 88 88 03 53 ;
-          Sœur Afrika : +225 01 42 76 20 17. Le formulaire ci-dessous est
+          « Ensemble, soutenons l'œuvre de Dieu ! ») et les numéros WhatsApp
+          CLIQUABLES. ⭐ V4.54 — les NUMÉROS ne sont plus codés en dur :
+          ils viennent du back-office (/admin/parametres → SiteSetting,
+          passés par la page serveur) — changer un numéro là les met à jour
+          ICI, sur la landing et sur le mobile. Le formulaire ci-dessous est
           conservé intégralement (paiements en ligne suspendus). */}
       <section className="py-16 md:py-20 bg-[#2A0E3D] relative overflow-hidden">
         {/* Halos violet/or style affiche */}
@@ -425,44 +448,33 @@ export function ContribuerView({ hero }: { hero: HeroConfig }) {
                   Pour tous vos dons et soutiens pour l&apos;œuvre de Dieu.
                 </p>
 
-                {/* Les deux numéros — LIENS WHATSAPP CLIQUABLES */}
+                {/* Les numéros — LIENS WHATSAPP CLIQUABLES (éditables au
+                    back-office /admin/parametres — V4.54) */}
                 <div className="mt-7 space-y-3.5 text-left">
-                  <a
-                    href="https://wa.me/2250788880353"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="flex items-center gap-4 px-5 py-3.5 rounded-2xl bg-[#FAF3DC] border-2 border-[#C9A227] shadow-lg hover:bg-white transition-colors group"
-                  >
-                    <span className="flex items-center justify-center w-11 h-11 rounded-full bg-[#5B7052] text-white shrink-0 group-hover:scale-105 transition-transform">
-                      <MessageCircle className="w-5 h-5" />
-                    </span>
-                    <span className="min-w-0">
-                      <span className="block font-serif text-lg sm:text-xl font-black text-[#2A0E3D] leading-tight">
-                        +225 07 88 88 03 53
-                      </span>
-                      <span className="block text-xs font-semibold text-[#A3821C] uppercase tracking-wide mt-0.5">
-                        Sœur Reine · WhatsApp
-                      </span>
-                    </span>
-                  </a>
-                  <a
-                    href="https://wa.me/2250142762017"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="flex items-center gap-4 px-5 py-3.5 rounded-2xl bg-[#FAF3DC] border-2 border-[#C9A227] shadow-lg hover:bg-white transition-colors group"
-                  >
-                    <span className="flex items-center justify-center w-11 h-11 rounded-full bg-[#5B7052] text-white shrink-0 group-hover:scale-105 transition-transform">
-                      <MessageCircle className="w-5 h-5" />
-                    </span>
-                    <span className="min-w-0">
-                      <span className="block font-serif text-lg sm:text-xl font-black text-[#2A0E3D] leading-tight">
-                        +225 01 42 76 20 17
-                      </span>
-                      <span className="block text-xs font-semibold text-[#A3821C] uppercase tracking-wide mt-0.5">
-                        Sœur Afrika · WhatsApp
-                      </span>
-                    </span>
-                  </a>
+                  {cartesContacts.map((contact) => {
+                    const lien = lienWa(contact.telephone) || "#";
+                    return (
+                      <a
+                        key={`${contact.nom}-${contact.telephone}`}
+                        href={lien}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="flex items-center gap-4 px-5 py-3.5 rounded-2xl bg-[#FAF3DC] border-2 border-[#C9A227] shadow-lg hover:bg-white transition-colors group"
+                      >
+                        <span className="flex items-center justify-center w-11 h-11 rounded-full bg-[#5B7052] text-white shrink-0 group-hover:scale-105 transition-transform">
+                          <MessageCircle className="w-5 h-5" />
+                        </span>
+                        <span className="min-w-0">
+                          <span className="block font-serif text-lg sm:text-xl font-black text-[#2A0E3D] leading-tight">
+                            {contact.telephone}
+                          </span>
+                          <span className="block text-xs font-semibold text-[#A3821C] uppercase tracking-wide mt-0.5">
+                            {contact.nom} · WhatsApp
+                          </span>
+                        </span>
+                      </a>
+                    );
+                  })}
                 </div>
 
                 <p className="font-serif italic text-sm sm:text-base text-[#C9A227] mt-6">
@@ -482,7 +494,7 @@ export function ContribuerView({ hero }: { hero: HeroConfig }) {
                 <div className="rounded-2xl overflow-hidden border-2 border-[#C9A227] shadow-2xl">
                   <Image
                     src="/affiche-donation.jpg"
-                    alt="Affiche DONATION du Mouvement Christ Libère — Sœur Reine +225 07 88 88 03 53, Sœur Afrika +225 01 42 76 20 17"
+                    alt="Affiche DONATION du Mouvement Christ Libère — contacts WhatsApp du secrétariat pour vos dons et soutiens"
                     width={1080}
                     height={720}
                     className="w-full h-auto"

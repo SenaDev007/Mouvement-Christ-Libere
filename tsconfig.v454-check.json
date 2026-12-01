@@ -1,0 +1,39 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "skipLibCheck": true
+  },
+  "include": [
+    "src/app/page.tsx",
+    "src/app/annonces/page.tsx",
+    "src/app/contribuer/page.tsx",
+    "src/app/galerie/page.tsx",
+    "src/app/api/publications/route.ts",
+    "src/app/api/app/sync/route.ts",
+    "src/app/api/app/content/route.ts",
+    "src/app/admin/api/annonces/route.ts",
+    "src/app/admin/api/annonces/upload/route.ts",
+    "src/app/admin/api/galerie/route.ts",
+    "src/app/admin/api/galerie/upload/route.ts",
+    "src/app/admin/api/parametres/route.ts",
+    "src/app/secretariat/api/annonces/upload/route.ts",
+    "src/components/admin/galerie-view.tsx",
+    "src/components/admin/parametres-contacts-view.tsx",
+    "src/components/admin/admin-shell.tsx",
+    "src/components/staff-space/annonces-view.tsx",
+    "src/components/site/hero-pages.tsx",
+    "src/components/site/landing-view.tsx",
+    "src/components/site/contribuer-view.tsx",
+    "src/components/site/site-header.tsx",
+    "src/components/site/site-footer.tsx",
+    "src/lib/ensure-schema.ts",
+    "src/lib/galerie.ts",
+    "src/lib/parametres.ts",
+    "src/lib/contacts-don-partages.ts",
+    "src/lib/staff-space/annonces.ts",
+    "src/lib/staff-space/annonces-api.ts",
+    "src/lib/staff-space/constants.ts"
+  ],
+  "exclude": ["node_modules", ".next", "backend"]
+}

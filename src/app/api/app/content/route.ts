@@ -113,6 +113,11 @@ export async function GET() {
     try { stamps.enseignements = await stampOf(db.teaching as never, "publishedAt"); } catch { stamps.enseignements = null; }
     try { stamps.temoignagesCroyants = await stampOf(db.croyantTestimony as never, "createdAt"); } catch { stamps.temoignagesCroyants = null; }
     try { stamps.annonces = await stampOf(db.ministryAnnouncement as never, "updatedAt"); } catch { stamps.annonces = null; }
+    // ⭐ V4.54 — galerie photos + paramètres du site (contacts de don
+    // éditables) : toute photo ajoutée / numéro changé au back-office fait
+    // bouger le hash → le mobile resynchronise automatiquement sous 60 s.
+    try { stamps.galerie = await stampOf(db.galleryPhoto as never, "updatedAt"); } catch { stamps.galerie = null; }
+    try { stamps.parametresSite = await stampOf(db.siteSetting as never, "updatedAt"); } catch { stamps.parametresSite = null; }
     try { stamps.intercessions = await stampOf(db.intercessionRequest as never, "updatedAt"); } catch { stamps.intercessions = null; }
     try { stamps.disperses = await stampOf(db.disperseMember as never, "createdAt"); } catch { stamps.disperses = null; }
     try { stamps.lives = await stampOf(db.liveStream as never, "updatedAt"); } catch { stamps.lives = null; }
