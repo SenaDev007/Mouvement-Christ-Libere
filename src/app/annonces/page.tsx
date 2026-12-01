@@ -8,6 +8,9 @@ import {
   Clock,
   ChevronLeft,
   ChevronRight,
+  Newspaper,
+  Video as VideoIcon,
+  Star,
 } from "lucide-react";
 import { PageHero } from "@/components/site/page-hero";
 import { ensureStaffSpaces } from "@/lib/ensure-schema";
@@ -24,14 +27,23 @@ import { ANNONCE_CATEGORIES } from "@/lib/staff-space/constants";
  * secrétariat (lives programmés, événements, communiqués, urgences).
  * Les publications PLANIFIÉES basculent automatiquement à leur échéance
  * (publierAnnoncesEchues — sans cron : la consultation déclenche la bascule).
+ *
+ * ⭐ V4.53 — ANNONCES & ACTUALITÉS (directive du pasteur : la page doit
+ * être « comme un média ») :
+ *   · ONGLETS Tout / Annonces / Actualités (?type=annonce|actualite) ;
+ *   · cartes enrichies : image de couverture, VIDÉO lisible dans la carte
+ *     (annonce vidéo uploadée du back-office → stockage GitHub), chapeau,
+ *     auteur affiché, mise en avant « À la une » ;
+ *   · même source que le défilement Hero de la landing et l'API
+ *     /api/publications (le mobile lit la même source).
  */
 
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  title: "Annonces du ministère | Christ Libère",
+  title: "Annonces & Actualités du ministère | Christ Libère",
   description:
-    "Lives programmés, événements et communiqués officiels du Mouvement Christ Libère — publiés par le secrétariat.",
+    "Annonces officielles et actualités du Mouvement Christ Libère — communiqués, lives programmés, événements et vidéos du ministère, publiés par le secrétariat.",
   alternates: { canonical: "/annonces" },
 };
 
@@ -47,6 +59,13 @@ const ICONE_CATEGORIES: Record<
   urgence: AlertTriangle,
 };
 
+/** Onglets de type — ⭐ V4.53. */
+const ONGLETS: { valeur: string; libelle: string }[] = [
+  { valeur: "", libelle: "Tout" },
+  { valeur: "annonce", libelle: "Annonces" },
+  { valeur: "actualite", libelle: "Actualités" },
+];
+
 function formaterDate(iso: string | Date): string {
   return new Date(iso).toLocaleDateString("fr-FR", {
     day: "numeric",
@@ -58,13 +77,17 @@ function formaterDate(iso: string | Date): string {
 export default async function AnnoncesPage({
   searchParams,
 }: {
-  searchParams: Promise<{ page?: string; categorie?: string }>;
+  searchParams: Promise<{ page?: string; categorie?: string; type?: string }>;
 }) {
   const params = await searchParams;
   const page = Math.max(1, parseInt(params.page || "1") || 1);
   const categorie =
     params.categorie && params.categorie in ANNONCE_CATEGORIES
       ? params.categorie
+      : undefined;
+  const type =
+    params.type === "annonce" || params.type === "actualite"
+      ? params.type
       : undefined;
 
   // ⭐ Colonnes V3.67 garanties avant toute lecture (publishAt notamment —
@@ -77,14 +100,20 @@ export default async function AnnoncesPage({
   const { items, total } = await listerAnnoncesPubliees(
     PAR_PAGE,
     (page - 1) * PAR_PAGE,
-    categorie
+    categorie,
+    type
   );
 
   const nbPages = Math.max(1, Math.ceil(total / PAR_PAGE));
-  const construireLien = (pageCible: number, categorieActive?: string) => {
+  const construireLien = (
+    pageCible: number,
+    categorieActive?: string,
+    typeActif?: string
+  ) => {
     const p = new URLSearchParams();
     if (pageCible > 1) p.set("page", String(pageCible));
     if (categorieActive) p.set("categorie", categorieActive);
+    if (typeActif) p.set("type", typeActif);
     const qs = p.toString();
     return qs ? `/annonces?${qs}` : "/annonces";
   };
@@ -94,17 +123,37 @@ export default async function AnnoncesPage({
       <PageHero
         kicker="Secrétariat du mouvement"
         title="Annonces"
-        titleAccent="du ministère"
-        subtitle="Lives programmés, événements et communiqués officiels — la voix publique du Mouvement Christ Libère, tenue par le secrétariat."
+        titleAccent="& Actualités"
+        subtitle="Communiqués officiels, lives programmés, événements et actualités du ministère — la voix publique du Mouvement Christ Libère, tenue par le secrétariat. Chaque publication défile également dans le Hero de la page d'accueil."
         imageSrc="/pam-kongo-hero.webp"
       />
 
       <section className="py-12 md:py-16 bg-[#FAF6EF]">
         <div className="container mx-auto max-w-4xl px-4">
+          {/* ⭐ V4.53 — Onglets Tout / Annonces / Actualités */}
+          <div className="flex flex-wrap gap-2 mb-4 justify-center">
+            {ONGLETS.map((onglet) => {
+              const actif = (type ?? "") === onglet.valeur;
+              return (
+                <Link
+                  key={onglet.valeur || "tout"}
+                  href={construireLien(1, categorie, onglet.valeur || undefined)}
+                  className={`px-5 py-2 rounded-full text-xs font-bold transition-colors ${
+                    actif
+                      ? "bg-[#2A0E3D] text-[#DDBE55]"
+                      : "bg-white border border-[#8A8378]/15 text-[#8A8378] hover:border-[#C9A227]/40 hover:text-[#A3821C]"
+                  }`}
+                >
+                  {onglet.libelle}
+                </Link>
+              );
+            })}
+          </div>
+
           {/* Filtres catégories */}
           <div className="flex flex-wrap gap-2 mb-8 justify-center">
             <Link
-              href="/annonces"
+              href={construireLien(1, undefined, type)}
               className={`px-4 py-2 rounded-full text-xs font-bold transition-colors ${
                 !categorie
                   ? "bg-[#2A0E3D] text-[#FAF6EF]"
@@ -118,7 +167,7 @@ export default async function AnnoncesPage({
               return (
                 <Link
                   key={v}
-                  href={construireLien(1, v)}
+                  href={construireLien(1, v, type)}
                   className={`px-4 py-2 rounded-full text-xs font-bold transition-colors ${
                     actif
                       ? "bg-[#2A0E3D] text-[#FAF6EF]"
@@ -135,56 +184,131 @@ export default async function AnnoncesPage({
             <div className="bg-white rounded-2xl border border-[#8A8378]/15 px-6 py-16 text-center">
               <Megaphone className="w-10 h-10 text-[#8A8378]/40 mx-auto mb-4" />
               <p className="text-sm text-[#8A8378]">
-                Aucune annonce publiée pour le moment — les communiqués du
-                ministère apparaîtront ici dès leur publication par le
+                Aucune publication pour le moment — les annonces et actualités
+                du ministère apparaîtront ici dès leur publication par le
                 secrétariat.
               </p>
             </div>
           ) : (
             <>
               <p className="text-xs text-[#8A8378] text-center mb-6">
-                {total} annonce{total > 1 ? "s" : ""}
+                {total} publication{total > 1 ? "s" : ""}
+                {type ? ` · ${type === "annonce" ? "Annonces" : "Actualités"}` : ""}
                 {categorie
                   ? ` · ${ANNONCE_CATEGORIES[categorie as keyof typeof ANNONCE_CATEGORIES].libelle}`
                   : ""}
               </p>
 
-              <div className="space-y-4">
+              <div className="space-y-5">
                 {items.map((a) => {
                   const categorieInfo =
                     ANNONCE_CATEGORIES[
                       a.category as keyof typeof ANNONCE_CATEGORIES
                     ];
                   const Icone = ICONE_CATEGORIES[a.category] || Megaphone;
+                  const estActualite = a.type === "actualite";
                   return (
                     <article
                       key={a.id}
-                      className="bg-white rounded-2xl border border-[#8A8378]/15 p-6 md:p-7"
+                      className="bg-white rounded-2xl border border-[#8A8378]/15 overflow-hidden"
                     >
-                      <div className="flex items-center gap-2 flex-wrap mb-3">
-                        <span
-                          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-bold border"
-                          style={{
-                            backgroundColor: `${categorieInfo?.couleur ?? "#C9A227"}15`,
-                            color: categorieInfo?.couleur ?? "#A3821C",
-                            borderColor: `${categorieInfo?.couleur ?? "#C9A227"}30`,
-                          }}
-                        >
-                          <Icone className="w-3 h-3" />
-                          {categorieInfo?.libelle ?? a.category}
-                        </span>
-                        <span className="inline-flex items-center gap-1 text-[11px] text-[#8A8378]">
-                          <Clock className="w-3 h-3" />
-                          {a.publishedAt
-                            ? formaterDate(a.publishedAt)
-                            : formaterDate(a.createdAt)}
-                        </span>
-                      </div>
-                      <h2 className="font-serif text-xl font-semibold text-[#1E0F2B] mb-3">
-                        {a.title}
-                      </h2>
-                      <div className="text-sm text-[#1E0F2B]/80 leading-relaxed whitespace-pre-wrap">
-                        {a.content}
+                      {/* ⭐ V4.53 — couverture en tête de carte si présente */}
+                      {a.imageUrl && (
+                        /* eslint-disable-next-line @next/next/no-img-element */
+                        <img
+                          src={a.imageUrl}
+                          alt={a.title}
+                          className="w-full h-52 md:h-64 object-cover"
+                        />
+                      )}
+                      <div className="p-6 md:p-7">
+                        <div className="flex items-center gap-2 flex-wrap mb-3">
+                          {/* Type de publication */}
+                          <span
+                            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-bold border ${
+                              estActualite
+                                ? "bg-[#8C5FA8]/10 text-[#6B4480] border-[#8C5FA8]/30"
+                                : "bg-[#C9A227]/10 text-[#A3821C] border-[#C9A227]/30"
+                            }`}
+                          >
+                            {estActualite ? (
+                              <Newspaper className="w-3 h-3" />
+                            ) : (
+                              <Megaphone className="w-3 h-3" />
+                            )}
+                            {estActualite ? "Actualité" : "Annonce"}
+                          </span>
+                          <span
+                            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-bold border"
+                            style={{
+                              backgroundColor: `${categorieInfo?.couleur ?? "#C9A227"}15`,
+                              color: categorieInfo?.couleur ?? "#A3821C",
+                              borderColor: `${categorieInfo?.couleur ?? "#C9A227"}30`,
+                            }}
+                          >
+                            <Icone className="w-3 h-3" />
+                            {categorieInfo?.libelle ?? a.category}
+                          </span>
+                          {a.isFeatured && (
+                            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-bold bg-[#C9A227]/15 text-[#A3821C] border border-[#C9A227]/40">
+                              <Star className="w-3 h-3" fill="currentColor" />
+                              À la une
+                            </span>
+                          )}
+                          {a.videoUrl && (
+                            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-bold bg-[#5B7052]/10 text-[#3F5039] border border-[#5B7052]/30">
+                              <VideoIcon className="w-3 h-3" />
+                              Vidéo
+                            </span>
+                          )}
+                          <span className="inline-flex items-center gap-1 text-[11px] text-[#8A8378]">
+                            <Clock className="w-3 h-3" />
+                            {a.publishedAt
+                              ? formaterDate(a.publishedAt)
+                              : formaterDate(a.createdAt)}
+                          </span>
+                        </div>
+
+                        {/* Chapeau */}
+                        {a.lead && (
+                          <p className="font-serif italic font-semibold text-[#A3821C] mb-2 leading-relaxed">
+                            {a.lead}
+                          </p>
+                        )}
+                        <h2 className="font-serif text-xl font-semibold text-[#1E0F2B] mb-3">
+                          {a.title}
+                        </h2>
+                        <div className="text-sm text-[#1E0F2B]/80 leading-relaxed whitespace-pre-wrap">
+                          {a.content}
+                        </div>
+
+                        {/* Vidéo jointe — repliée par défaut (lecture à la demande) */}
+                        {a.videoUrl && (
+                          <details className="mt-4 rounded-xl border border-[#5B7052]/30 bg-[#5B7052]/5 overflow-hidden">
+                            <summary className="cursor-pointer select-none px-4 py-3 text-xs font-bold text-[#3F5039] flex items-center gap-2">
+                              <VideoIcon className="w-4 h-4" />
+                              Regarder la vidéo de cette publication
+                            </summary>
+                            <div className="px-4 pb-4">
+                              <video
+                                src={a.videoUrl}
+                                controls
+                                preload="none"
+                                poster={a.imageUrl || undefined}
+                                className="w-full rounded-lg bg-black"
+                              />
+                            </div>
+                          </details>
+                        )}
+
+                        {a.authorName && (
+                          <p className="text-xs text-[#8A8378] mt-4 pt-3 border-t border-[#8A8378]/10">
+                            Publié par{" "}
+                            <span className="font-semibold text-[#1E0F2B]/70">
+                              {a.authorName}
+                            </span>
+                          </p>
+                        )}
                       </div>
                     </article>
                   );
@@ -196,7 +320,7 @@ export default async function AnnoncesPage({
                 <div className="flex items-center justify-center gap-3 mt-10">
                   {page > 1 ? (
                     <Link
-                      href={construireLien(page - 1, categorie)}
+                      href={construireLien(page - 1, categorie, type)}
                       className="w-10 h-10 flex items-center justify-center rounded-full bg-white border border-[#8A8378]/15 text-[#1E0F2B] hover:border-[#C9A227]/40 transition-colors"
                       aria-label="Page précédente"
                     >
@@ -210,7 +334,7 @@ export default async function AnnoncesPage({
                   </span>
                   {page < nbPages ? (
                     <Link
-                      href={construireLien(page + 1, categorie)}
+                      href={construireLien(page + 1, categorie, type)}
                       className="w-10 h-10 flex items-center justify-center rounded-full bg-white border border-[#8A8378]/15 text-[#1E0F2B] hover:border-[#C9A227]/40 transition-colors"
                       aria-label="Page suivante"
                     >

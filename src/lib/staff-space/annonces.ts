@@ -67,6 +67,13 @@ export interface AnnoncePublique {
   title: string;
   content: string;
   category: string;
+  // ⭐ V4.53 — champs média de la publication.
+  type: string;
+  lead: string | null;
+  imageUrl: string | null;
+  videoUrl: string | null;
+  authorName: string | null;
+  isFeatured: boolean;
   publishedAt: Date | null;
   createdAt: Date;
 }
@@ -75,12 +82,15 @@ export interface AnnoncePublique {
 export async function listerAnnoncesPubliees(
   limit: number,
   offset: number,
-  categorie?: string
+  categorie?: string,
+  type?: string
 ): Promise<{ items: AnnoncePublique[]; total: number }> {
   const where: Record<string, unknown> = {
     isPublished: true,
   };
   if (categorie) where.category = categorie;
+  // ⭐ V4.53 — onglets publics : « annonce » | « actualite » (absent = tout).
+  if (type === "annonce" || type === "actualite") where.type = type;
 
   const [items, total] = await Promise.all([
     db.ministryAnnouncement.findMany({
@@ -96,6 +106,12 @@ export async function listerAnnoncesPubliees(
         title: true,
         content: true,
         category: true,
+        type: true,
+        lead: true,
+        imageUrl: true,
+        videoUrl: true,
+        authorName: true,
+        isFeatured: true,
         publishedAt: true,
         createdAt: true,
       },
@@ -104,4 +120,42 @@ export async function listerAnnoncesPubliees(
   ]);
 
   return { items, total };
+}
+
+/**
+ * ⭐ V4.53 — Publications pour le DÉFILEMENT du Hero de la landing
+ * (3 pages automatiques : Hero actuel → Annonces → Actualités).
+ *
+ * Renvoie les publications PUBLIÉES de chaque type, les mises en avant
+ * (isFeatured) en tête : le Hero fait défiler chaque publication comme
+ * une page — dès qu'un média est publié depuis le back-office, il
+ * apparaît ici (force-dynamic, aucune cache).
+ */
+export async function listerPublicationsHero(
+  parType = 8
+): Promise<{ annonces: AnnoncePublique[]; actualites: AnnoncePublique[] }> {
+  const base = {
+    where: { isPublished: true },
+    orderBy: [{ isFeatured: "desc" as const }, { publishedAt: "desc" as const }],
+    take: Math.max(1, parType),
+    select: {
+      id: true,
+      title: true,
+      content: true,
+      category: true,
+      type: true,
+      lead: true,
+      imageUrl: true,
+      videoUrl: true,
+      authorName: true,
+      isFeatured: true,
+      publishedAt: true,
+      createdAt: true,
+    },
+  };
+  const [annonces, actualites] = await Promise.all([
+    db.ministryAnnouncement.findMany({ ...base, where: { ...base.where, type: "annonce" } }),
+    db.ministryAnnouncement.findMany({ ...base, where: { ...base.where, type: "actualite" } }),
+  ]);
+  return { annonces, actualites };
 }

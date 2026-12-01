@@ -31,7 +31,8 @@ const FOOTER_LINKS = {
       { label: "Coffre-fort Arweave", href: "/coffre-fort" },
       { label: "Contribuer", href: "/contribuer" },
       // ⭐ V3.67 — Annonces officielles + rendez-vous (secrétariat).
-      { label: "Annonces du ministère", href: "/annonces" },
+      // ⭐ V4.53 — retitré « Annonces & Actualités » (même page publique, deux types).
+      { label: "Annonces & Actualités", href: "/annonces" },
       { label: "Demander un rendez-vous", href: "/rendez-vous" },
       { label: "Suivre ma demande", href: "/rendez-vous/suivi" },
       // ⭐ V4.43 — retraite spirituelle (lieu aménagé en Côte d'Ivoire).

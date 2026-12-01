@@ -3,8 +3,13 @@ import { db } from "@/lib/db";
 import { ensureStaffSpaces } from "@/lib/ensure-schema";
 import { exigerSession } from "@/lib/staff-space/session";
 import { ANNONCE_CATEGORIES_VALEURS } from "@/lib/staff-space/constants";
+import { PUBLICATION_TYPE_VALEURS } from "@/lib/staff-space/constants";
 import { relayerAnnonceMinistere, notifierPublicationAnnonce } from "@/lib/staff-space/annonce-relay";
 import { publierAnnoncesEchues } from "@/lib/staff-space/annonces";
+import {
+  uploadToGithub,
+  isGithubStorageConfigured,
+} from "@/lib/github-storage";
 
 /**
  * ⭐ V3.89 — Handlers PARTAGÉS des annonces du ministère.
@@ -48,6 +53,7 @@ export async function handlerListerAnnonces(
 
     const url = new URL(request.url);
     const categorie = url.searchParams.get("categorie") || "";
+    const type = url.searchParams.get("type") || ""; // annonce | actualite
     const statut = url.searchParams.get("statut") || ""; // publiee | brouillon | planifiee
     const limit = Math.min(parseInt(url.searchParams.get("limit") || "100"), 200);
     const offset = parseInt(url.searchParams.get("offset") || "0");
@@ -55,6 +61,10 @@ export async function handlerListerAnnonces(
     const where: Record<string, unknown> = {};
     if (categorie && ANNONCE_CATEGORIES_VALEURS.includes(categorie)) {
       where.category = categorie;
+    }
+    // ⭐ V4.53 — onglet du registre : Annonces / Actualités.
+    if (type && PUBLICATION_TYPE_VALEURS.includes(type)) {
+      where.type = type;
     }
     if (statut === "publiee") where.isPublished = true;
     if (statut === "brouillon") where.isPublished = false;
@@ -102,6 +112,12 @@ export async function handlerCreerAnnonce(
       title,
       content,
       category,
+      type,
+      lead,
+      imageUrl,
+      videoUrl,
+      authorName,
+      isFeatured,
       isPublished,
       publishAt,
       relayYeshua,
@@ -109,6 +125,12 @@ export async function handlerCreerAnnonce(
       title?: string;
       content?: string;
       category?: string;
+      type?: string;
+      lead?: string;
+      imageUrl?: string;
+      videoUrl?: string;
+      authorName?: string;
+      isFeatured?: boolean;
       isPublished?: boolean;
       publishAt?: string;
       relayYeshua?: boolean;
@@ -123,6 +145,10 @@ export async function handlerCreerAnnonce(
 
     const categorie =
       category && ANNONCE_CATEGORIES_VALEURS.includes(category) ? category : "generale";
+
+    // ⭐ V4.53 — type de publication (Annonce | Actualité), champs média.
+    const typePublication =
+      type && PUBLICATION_TYPE_VALEURS.includes(type) ? type : "annonce";
 
     // ⭐ V3.67 — publication planifiée : publishAt dans le futur → brouillon
     // PROGRAMMÉ (bascule automatique à l'échéance) ; publishAt passé ou
@@ -141,6 +167,14 @@ export async function handlerCreerAnnonce(
         title: title.trim().substring(0, 200),
         content: content.trim().substring(0, 8000),
         category: categorie,
+        type: typePublication,
+        // ⭐ V4.53 — chapeau, image de couverture, vidéo, auteur affiché :
+        // champ libre limité (les URL viennent du stockage GitHub).
+        lead: typeof lead === "string" && lead.trim() ? lead.trim().substring(0, 300) : null,
+        imageUrl: typeof imageUrl === "string" && imageUrl.trim() ? imageUrl.trim().substring(0, 600) : null,
+        videoUrl: typeof videoUrl === "string" && videoUrl.trim() ? videoUrl.trim().substring(0, 600) : null,
+        authorName: typeof authorName === "string" && authorName.trim() ? authorName.trim().substring(0, 80) : null,
+        isFeatured: isFeatured === true,
         isPublished: publier,
         publishedAt: publier ? new Date() : null,
         publishAt: planifiee ? datePlanifiee : null,
@@ -158,6 +192,7 @@ export async function handlerCreerAnnonce(
           metadata: {
             titre: annonce.title,
             categorie,
+            type: typePublication,
             publiee: publier,
             planifieePour: planifiee ? datePlanifiee?.toISOString() : null,
             source: rolesAutorises.includes("SECRETARY") ? "secretariat" : "back-office",
@@ -232,6 +267,12 @@ export async function handlerModifierAnnonce(
       title,
       content,
       category,
+      type,
+      lead,
+      imageUrl,
+      videoUrl,
+      authorName,
+      isFeatured,
       isPublished,
       publishAt,
       relayYeshua,
@@ -239,6 +280,12 @@ export async function handlerModifierAnnonce(
       title?: string;
       content?: string;
       category?: string;
+      type?: string;
+      lead?: string | null;
+      imageUrl?: string | null;
+      videoUrl?: string | null;
+      authorName?: string | null;
+      isFeatured?: boolean;
       isPublished?: boolean;
       publishAt?: string | null;
       relayYeshua?: boolean;
@@ -255,6 +302,28 @@ export async function handlerModifierAnnonce(
     if (category && ANNONCE_CATEGORIES_VALEURS.includes(category)) {
       data.category = category;
     }
+    // ⭐ V4.53 — champs média de la publication (réécriture complète quand
+    // présents dans le corps, y compris pour REMETTRE à null — retirer une
+    // vidéo par exemple).
+    if (type && PUBLICATION_TYPE_VALEURS.includes(type)) data.type = type;
+    if (lead !== undefined) {
+      data.lead = typeof lead === "string" && lead.trim() ? lead.trim().substring(0, 300) : null;
+    }
+    if (imageUrl !== undefined) {
+      data.imageUrl =
+        typeof imageUrl === "string" && imageUrl.trim() ? imageUrl.trim().substring(0, 600) : null;
+    }
+    if (videoUrl !== undefined) {
+      data.videoUrl =
+        typeof videoUrl === "string" && videoUrl.trim() ? videoUrl.trim().substring(0, 600) : null;
+    }
+    if (authorName !== undefined) {
+      data.authorName =
+        typeof authorName === "string" && authorName.trim()
+          ? authorName.trim().substring(0, 80)
+          : null;
+    }
+    if (typeof isFeatured === "boolean") data.isFeatured = isFeatured;
 
     // ⭐ V3.67 — planification : publishAt futur → brouillon programmé.
     // Une publication MANUELLE (isPublished=true) annule la planification.
@@ -387,5 +456,135 @@ export async function handlerSupprimerAnnonce(
       { error: "Erreur lors de la suppression de l'annonce" },
       { status: 500 }
     );
+  }
+}
+
+// ─────────────────────────────────────────────────────────────────────
+// ⭐ V4.53 — UPLOAD MÉDIA (image de couverture / vidéo) → STOCKAGE GITHUB
+//
+// Le back-office fonctionne comme une rédaction : chaque publication peut
+// porter une IMAGE DE COUVERTURE et un FICHIER VIDÉO (annonce vidéo)
+// uploadés depuis l'éditeur. Le fichier part en multipart/form-data vers
+// CETTE route (même pattern que l'enregistrement des directs V4.52) et
+// rejoint le stockage GitHub du ministère — Contents API (≤ 75 Mo,
+// raw.githubusercontent.com) ou GitHub Releases (> 75 Mo, jusqu'à 2 Go).
+//
+// Rien n'est écrit en base ici : la route renvoie l'URL, c'est l'éditeur
+// qui l'enregistre avec la publication (PATCH/POST). Suppression du
+// fichier du stockage possible via admin/api/storage/delete.
+// ─────────────────────────────────────────────────────────────────────
+
+/** Limites : image 15 Mo (couverture) — vidéo 2 Go (plafond Releases GitHub). */
+const TAILLE_MAX_IMAGE = 15 * 1024 * 1024;
+const TAILLE_MAX_VIDEO = 2 * 1024 * 1024 * 1024;
+
+const EXTENSIONS_IMAGE = new Set(["jpg", "jpeg", "png", "webp", "gif"]);
+const EXTENSIONS_VIDEO = new Set(["mp4", "webm", "mov", "m4v", "mkv", "avi"]);
+
+export async function handlerUploadMediaAnnonce(
+  request: NextRequest,
+  rolesAutorises: readonly string[]
+): Promise<NextResponse> {
+  const garde = exigerSession(request, rolesAutorises);
+  if ("reponse" in garde) return garde.reponse;
+
+  try {
+    await ensureStaffSpaces();
+
+    const form = await request.formData().catch(() => null);
+    if (!form) {
+      return NextResponse.json(
+        { error: "multipart/form-data requis" },
+        { status: 400 }
+      );
+    }
+
+    const kind = String(form.get("kind") || "").toLowerCase(); // image | video
+    const fichier = form.get("file");
+
+    if (kind !== "image" && kind !== "video") {
+      return NextResponse.json(
+        { error: "kind doit valoir « image » ou « video »" },
+        { status: 400 }
+      );
+    }
+    if (!(fichier instanceof File)) {
+      return NextResponse.json(
+        { error: "Fichier manquant" },
+        { status: 400 }
+      );
+    }
+    if (!isGithubStorageConfigured()) {
+      return NextResponse.json(
+        {
+          error:
+            "Le stockage GitHub n'est pas configuré sur le serveur (GITHUB_STORAGE_TOKEN).",
+        },
+        { status: 503 }
+      );
+    }
+
+    // Extension dérivée du nom d'origine (repli par type) — whitelist stricte.
+    const extBrute = (fichier.name.split(".").pop() || "")
+      .toLowerCase()
+      .replace(/[^a-z0-9]/g, "")
+      .slice(0, 5);
+    const ext = kind === "image"
+      ? (EXTENSIONS_IMAGE.has(extBrute) ? extBrute : "jpg")
+      : (EXTENSIONS_VIDEO.has(extBrute) ? extBrute : "mp4");
+
+    const buffer = Buffer.from(await fichier.arrayBuffer());
+    if (buffer.length === 0) {
+      return NextResponse.json({ error: "Fichier vide." }, { status: 400 });
+    }
+    if (kind === "image" && buffer.length > TAILLE_MAX_IMAGE) {
+      return NextResponse.json(
+        { error: "Image trop volumineuse — 15 Mo maximum pour la couverture." },
+        { status: 413 }
+      );
+    }
+    if (kind === "video" && buffer.length > TAILLE_MAX_VIDEO) {
+      return NextResponse.json(
+        { error: "La vidéo dépasse 2 Go — plafond du stockage GitHub." },
+        { status: 413 }
+      );
+    }
+
+    const nomFichier = `publication-${kind === "image" ? "cover" : "video"}-${Date.now()}.${ext}`;
+    const resultat = await uploadToGithub(
+      buffer,
+      kind === "image" ? "images" : "videos",
+      "annonces",
+      nomFichier
+    );
+
+    try {
+      await db.auditLog.create({
+        data: {
+          action: "ANNONCE_MEDIA_UPLOAD",
+          userId: garde.session.userId,
+          metadata: {
+            kind,
+            taille: buffer.length,
+            storage: resultat.storage,
+            source: rolesAutorises.includes("SECRETARY") ? "secretariat" : "back-office",
+          } as never,
+        },
+      });
+    } catch {
+      // Audit best-effort — ne bloque jamais l'upload.
+    }
+
+    return NextResponse.json({
+      url: resultat.url,
+      size: resultat.size,
+      storage: resultat.storage,
+      kind,
+    });
+  } catch (error) {
+    console.error(`${prefixeAudit(rolesAutorises)} UPLOAD error:`, error);
+    const message =
+      error instanceof Error ? error.message : "Erreur d'envoi vers le stockage GitHub";
+    return NextResponse.json({ error: message }, { status: 500 });
   }
 }

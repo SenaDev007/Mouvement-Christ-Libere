@@ -3,6 +3,8 @@ import { getHero } from "@/lib/heroes";
 import { photosServiteurs } from "@/lib/servant-photos";
 import { LandingView } from "@/components/site/landing-view";
 import { JsonLd, ORGANISATION_MCL } from "@/components/site/json-ld";
+import { listerPublicationsHero } from "@/lib/staff-space/annonces";
+import { ensureStaffSpaces } from "@/lib/ensure-schema";
 
 /**
  * ⭐ V3.45 — PAGE SERVEUR / (landing).
@@ -15,6 +17,10 @@ import { JsonLd, ORGANISATION_MCL } from "@/components/site/json-ld";
  * profil » : photosServiteurs() (module /admin/servants en priorité,
  * puis photo « cadre doré » de la page du serviteur, repli statique)
  * écrase les photos des cartes serviteurs de la landing.
+ *
+ * ⭐ V4.53 — HERO 3 PAGES : charge aussi les ANNONCES et ACTUALITÉS
+ * publiées (back-office « rédaction » — mise en avant en tête) pour le
+ * défilement automatique de la section Hero.
  */
 export const dynamic = "force-dynamic";
 
@@ -31,7 +37,13 @@ export const metadata: Metadata = {
 };
 
 export default async function Home() {
-  const [hero, photos] = await Promise.all([getHero("landing"), photosServiteurs()]);
+  const [hero, photos, publications] = await Promise.all([
+    getHero("landing"),
+    photosServiteurs(),
+    // Colonnes V4.53 garanties avant la première lecture (type, lead,
+    // imageUrl, videoUrl…), puis publications PUBLIÉES du back-office.
+    ensureStaffSpaces().then(() => listerPublicationsHero()).catch(() => ({ annonces: [], actualites: [] })),
+  ]);
   hero.data.pamPhoto = photos.afrika;
   hero.data.kongoPhoto = photos.kongo;
   return (
@@ -53,7 +65,7 @@ export default async function Home() {
           },
         }}
       />
-      <LandingView hero={hero} />
+      <LandingView hero={hero} publications={publications} />
     </>
   );
 }

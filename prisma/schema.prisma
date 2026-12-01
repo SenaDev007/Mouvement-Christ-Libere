@@ -1165,6 +1165,17 @@ model MinistryAnnouncement {
   title          String
   content        String    @db.Text
   category       String    @default("generale") // generale | live | evenement | urgence
+  // ⭐ V4.53 — Publication « média » : Annonce ou Actualité. Le back-office
+  // fonctionne comme une rédaction professionnelle : les deux types partagent
+  // la même table et le même flux (brouillon → programmé → publié) ; le Hero
+  // de la landing fait défiler les deux, la page publique les présente par
+  // onglet — directive du pasteur : « on ne supprime rien, on structure ».
+  type           String    @default("annonce") // annonce | actualite
+  lead           String?   // chapeau rédactionnel (sous-titre affiché)
+  imageUrl       String?   // image de couverture (stockage GitHub)
+  videoUrl       String?   // fichier vidéo uploadé depuis le back-office (GitHub)
+  authorName     String?   // nom de l'auteur affiché (style rédaction)
+  isFeatured     Boolean   @default(false) // mise en avant — passe en tête du défilement Hero
   isPublished    Boolean   @default(false)
   publishedAt    DateTime?
   // ⭐ V3.67 — Programmation : publication planifiée. L'annonce passe
@@ -1180,6 +1191,7 @@ model MinistryAnnouncement {
   @@index([isPublished])
   @@index([category])
   @@index([publishedAt])
+  @@index([type])
 }
 
 // --- V3.66 — Trésorerie : journal des recettes et dépenses ---

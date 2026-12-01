@@ -109,6 +109,21 @@ export const ANNONCE_CATEGORIES = {
 export type AnnonceCategorie = keyof typeof ANNONCE_CATEGORIES;
 export const ANNONCE_CATEGORIES_VALEURS = Object.keys(ANNONCE_CATEGORIES);
 
+/**
+ * ⭐ V4.53 — Types de publication du back-office « rédaction » : une
+ * ANNONCE (communiqué officiel) ou une ACTUALITÉ (information du
+ * ministère). Même table (MinistryAnnouncement), même flux brouillon →
+ * programmé → publié ; le Hero de la landing fait défiler les deux types
+ * et la page publique /annonces les présente par onglet.
+ */
+export const PUBLICATION_TYPES = {
+  annonce: { libelle: "Annonce", icone: "Megaphone", couleur: "#C9A227" },
+  actualite: { libelle: "Actualité", icone: "Newspaper", couleur: "#8C5FA8" },
+} as const;
+
+export type PublicationType = keyof typeof PUBLICATION_TYPES;
+export const PUBLICATION_TYPE_VALEURS = Object.keys(PUBLICATION_TYPES);
+
 // ═══════════════════════════════════════════════════════════════════════
 // TRÉSORERIE
 // ═══════════════════════════════════════════════════════════════════════

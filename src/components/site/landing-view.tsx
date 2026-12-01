@@ -15,8 +15,8 @@
  */
 
 import { apiFetch } from "@/lib/api-client";
-import { useState, useRef, useEffect } from "react";
-import { motion } from "framer-motion";
+import { useState, useRef, useEffect, useMemo } from "react";
+import { motion, AnimatePresence } from "framer-motion";
 import Link from "next/link";
 import Image from "next/image";
 import { HeroBackgroundImage } from "@/components/site/page-hero";
@@ -26,6 +26,13 @@ import { UpcomingLiveFloat } from "@/components/live/upcoming-live-float";
 import { LandingIntro } from "@/components/site/landing-intro";
 import { SoumissionTemoignage } from "@/components/site/soumission-temoignage";
 import { LecteurAudioTemoignage } from "@/components/site/lecteur-audio-temoignage";
+import {
+  SlidePublications,
+  ControlesHero,
+  CommunauteSection,
+  DonationSection,
+  type PublicationHero,
+} from "@/components/site/hero-pages";
 import {
   Sparkles, BookOpen, FileText, Video, Users, ArrowRight,
   Music, Globe2, ScrollText, Heart, Infinity as InfinityIcon, Mountain,
@@ -360,13 +367,73 @@ function RangeeTemoignages({
    LANDING VIEW — assemblage design Win Agro
    ============================================================ */
 
-export function LandingView({ hero }: { hero: HeroConfig }) {
+export function LandingView({
+  hero,
+  publications,
+}: {
+  hero: HeroConfig;
+  /* ⭐ V4.53 — annonces & actualités publiées (back-office) pour le
+     défilement du Hero. Serveur → client, force-dynamic : toute
+     publication sortie du back-office défile immédiatement. */
+  publications: { annonces: PublicationHero[]; actualites: PublicationHero[] };
+}) {
   const [statsData, setStatsData] = useState<Record<string, number> | null>(null);
   const [temoignages, setTemoignages] = useState<CarteTemoignage[]>([]);
   /* ⭐ V4.48 — pause au toucher du marquee « Pour grandir dans la foi ». */
   const { enPause: enPauseRessources, props: pauseToucherRessources } =
     useMarqueePauseToucher();
   const d = hero.data;
+
+  /* ⭐ V4.53 — HERO 3 PAGES : état du défilement automatique.
+     · pagesHero : pages réellement disponibles (l'Accueil existe toujours ;
+       les pages Annonces / Actualités n'apparaissent que si le back-office
+       a déjà publié) ;
+     · défilement EXTERNE : une page toutes les 14 s ;
+     · défilement INTERNE : une publication toutes les 7 s dans les pages
+       Annonces et Actualités (on voit les publications défiler) ;
+     · pause au survol ET au toucher (même exigence que les marquees V4.48). */
+  const annoncesHero = publications?.annonces ?? [];
+  const actualitesHero = publications?.actualites ?? [];
+  const [pageHero, setPageHero] = useState(0);
+  const [indexAnnonce, setIndexAnnonce] = useState(0);
+  const [indexActualite, setIndexActualite] = useState(0);
+  const [pauseHero, setPauseHero] = useState(false);
+
+  const pagesHero = useMemo(() => {
+    const pages: { cle: string; libelle: string }[] = [
+      { cle: "accueil", libelle: "Accueil" },
+    ];
+    if (annoncesHero.length > 0) pages.push({ cle: "annonces", libelle: "Annonces" });
+    if (actualitesHero.length > 0) pages.push({ cle: "actualites", libelle: "Actualités" });
+    return pages;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [annoncesHero.length, actualitesHero.length]);
+
+  const pageHeroSure = Math.min(pageHero, pagesHero.length - 1);
+  const cleActive = pagesHero[pageHeroSure]?.cle ?? "accueil";
+
+  useEffect(() => {
+    if (pauseHero || pagesHero.length <= 1) return;
+    const t = setInterval(
+      () => setPageHero((p) => (p + 1) % pagesHero.length),
+      14000
+    );
+    return () => clearInterval(t);
+  }, [pauseHero, pagesHero.length]);
+
+  useEffect(() => {
+    if (pauseHero) return;
+    const t = setInterval(() => {
+      if (annoncesHero.length > 1) {
+        setIndexAnnonce((i) => (i + 1) % annoncesHero.length);
+      }
+      if (actualitesHero.length > 1) {
+        setIndexActualite((i) => (i + 1) % actualitesHero.length);
+      }
+    }, 7000);
+    return () => clearInterval(t);
+  }, [pauseHero, annoncesHero.length, actualitesHero.length]);
+
 
   useEffect(() => {
     apiFetch("/api/stats")
@@ -458,9 +525,30 @@ export function LandingView({ hero }: { hero: HeroConfig }) {
       <LandingIntro />
 
       {/* ══════════════════════════════════════════════════════════
-          HERO — design Win Agro : badge ping, titre staggered,
-          soulignement animé, CTA shimmer pulsant, mesh + halos
+          HERO 3 PAGES (⭐ V4.53 — directive du pasteur) — automatique et
+          dynamique : page 1 = le hero actuel (design Win Agro), page 2 =
+          les ANNONCES, page 3 = les ACTUALITÉS publiées depuis le
+          back-office. Tout défile automatiquement ; flèches + points
+          étiquetés ; pause au survol et au toucher.
           ══════════════════════════════════════════════════════════ */}
+      <div
+        className="relative"
+        onMouseEnter={() => setPauseHero(true)}
+        onMouseLeave={() => setPauseHero(false)}
+        onTouchStart={() => setPauseHero(true)}
+        onTouchEnd={() => setPauseHero(false)}
+        onTouchCancel={() => setPauseHero(false)}
+      >
+        <AnimatePresence mode="wait">
+          <motion.div
+            key={cleActive}
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.55, ease: "easeInOut" }}
+          >
+        {/* ── Page 1 : le HERO ACTUEL (conservé à l'identique) ── */}
+        {cleActive === "accueil" && (
       <section className="relative min-h-[90vh] flex items-center justify-center pt-24 pb-16 overflow-hidden bg-primary-deep text-white">
         <UpcomingLiveFloat />
 
@@ -596,6 +684,42 @@ export function LandingView({ hero }: { hero: HeroConfig }) {
         {/* Diviseur de section incliné (ivoire) */}
         <div className="absolute bottom-0 left-0 right-0 h-8 bg-cream" style={{ clipPath: "polygon(0 100%, 100% 100%, 100% 0)" }} />
       </section>
+        )}
+
+        {/* ── Page 2 : les ANNONCES publiées (défilement interne 7 s) ── */}
+        {cleActive === "annonces" && (
+          <SlidePublications
+            items={annoncesHero}
+            index={indexAnnonce}
+            type="annonce"
+          />
+        )}
+
+        {/* ── Page 3 : les ACTUALITÉS publiées (défilement interne 7 s) ── */}
+        {cleActive === "actualites" && (
+          <SlidePublications
+            items={actualitesHero}
+            index={indexActualite}
+            type="actualite"
+          />
+        )}
+          </motion.div>
+        </AnimatePresence>
+
+        {/* Contrôles des pages du Hero (flèches + points étiquetés) */}
+        <ControlesHero
+          pages={pagesHero}
+          actif={pageHeroSure}
+          onAller={setPageHero}
+        />
+      </div>
+
+      {/* ══════════════════════════════════════════════════════════
+          COMMUNAUTÉ (⭐ V4.53 — conservé de la directive du pasteur :
+          le bloc « famille spirituelle / mouvement qui rassemble »
+          juste après le Hero)
+          ══════════════════════════════════════════════════════════ */}
+      <CommunauteSection />
 
       {/* ══════════════════════════════════════════════════════════
           STATS — 4 compteurs animés (design Stats de Win Agro)
@@ -1066,6 +1190,13 @@ export function LandingView({ hero }: { hero: HeroConfig }) {
           </div>
         )}
       </section>
+
+      {/* ══════════════════════════════════════════════════════════
+          DONATION (⭐ V4.53 — alignée sur l'affiche officielle :
+          violet impérial + or, les deux numéros WhatsApp cliquables —
+          Sœur Reine · Sœur Afrika)
+          ══════════════════════════════════════════════════════════ */}
+      <DonationSection />
     </div>
   );
 }

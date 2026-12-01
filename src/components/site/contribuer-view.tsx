@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import Image from "next/image";
 import { PageHero } from "@/components/site/page-hero";
 import { HeroConfig } from "@/lib/hero-defaults";
 import { PremiumSectionHeading } from "@/components/premium/section-heading";
@@ -19,6 +20,7 @@ import {
   Mail,
   User,
   Clock3,
+  MessageCircle,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -386,6 +388,116 @@ export function ContribuerView({ hero }: { hero: HeroConfig }) {
         secondaryCta={hero.cta2Label ? { label: hero.cta2Label, href: hero.cta2Href } : undefined}
       />
 
+      {/* ══════════════════════ DONATION — AFFICHE OFFICIELLE ══════════════════════
+          ⭐ V4.53 — REFONTE alignée sur l'affiche officielle du ministère :
+          violet impérial + or sacré, titre « DONATION », les MÊMES textes
+          (« Pour tous vos dons et soutiens pour l'œuvre de Dieu. » /
+          « Ensemble, soutenons l'œuvre de Dieu ! ») et les DEUX numéros
+          WhatsApp CLIQUABLES — Sœur Reine : +225 07 88 88 03 53 ;
+          Sœur Afrika : +225 01 42 76 20 17. Le formulaire ci-dessous est
+          conservé intégralement (paiements en ligne suspendus). */}
+      <section className="py-16 md:py-20 bg-[#2A0E3D] relative overflow-hidden">
+        {/* Halos violet/or style affiche */}
+        <div className="absolute -top-24 left-1/4 w-[420px] h-[420px] bg-[#C9A227]/10 rounded-full blur-[130px] pointer-events-none" />
+        <div className="absolute bottom-0 right-10 w-80 h-80 bg-[#8C5FA8]/15 rounded-full blur-[110px] pointer-events-none" />
+
+        <div className="container mx-auto max-w-5xl px-4 relative z-10">
+          <div className="rounded-3xl border-[3px] border-[#C9A227] bg-gradient-to-br from-[#3D1A54] via-[#2A0E3D] to-[#1A0826] p-6 sm:p-10 md:p-12 shadow-2xl relative overflow-hidden">
+            {/* Rayons dorés discrets (comme l'affiche) */}
+            <div
+              className="absolute inset-0 opacity-[0.07] pointer-events-none"
+              style={{
+                background:
+                  "repeating-conic-gradient(from 0deg at 50% 0%, #C9A227 0deg 4deg, transparent 4deg 14deg)",
+              }}
+            />
+
+            <div className="relative grid lg:grid-cols-2 gap-8 lg:gap-12 items-center">
+              {/* Colonne texte — textes exacts de l'affiche */}
+              <div className="text-center lg:text-left">
+                <p className="text-[10px] uppercase tracking-[0.25em] text-[#DDBE55]/80 font-sans font-bold mb-3">
+                  Arise Afrika · Ésaïe 61 — Mouvement Christ Libéré
+                </p>
+                <h2 className="font-serif font-black text-4xl sm:text-5xl md:text-6xl tracking-tight text-transparent bg-clip-text bg-gradient-to-b from-[#DDBE55] via-[#C9A227] to-[#A3821C] drop-shadow-[0_2px_6px_rgba(0,0,0,0.45)]">
+                  DONATION
+                </h2>
+                <p className="font-serif italic text-base sm:text-lg text-[#FAF6EF]/90 mt-4 leading-relaxed">
+                  Pour tous vos dons et soutiens pour l&apos;œuvre de Dieu.
+                </p>
+
+                {/* Les deux numéros — LIENS WHATSAPP CLIQUABLES */}
+                <div className="mt-7 space-y-3.5 text-left">
+                  <a
+                    href="https://wa.me/2250788880353"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="flex items-center gap-4 px-5 py-3.5 rounded-2xl bg-[#FAF3DC] border-2 border-[#C9A227] shadow-lg hover:bg-white transition-colors group"
+                  >
+                    <span className="flex items-center justify-center w-11 h-11 rounded-full bg-[#5B7052] text-white shrink-0 group-hover:scale-105 transition-transform">
+                      <MessageCircle className="w-5 h-5" />
+                    </span>
+                    <span className="min-w-0">
+                      <span className="block font-serif text-lg sm:text-xl font-black text-[#2A0E3D] leading-tight">
+                        +225 07 88 88 03 53
+                      </span>
+                      <span className="block text-xs font-semibold text-[#A3821C] uppercase tracking-wide mt-0.5">
+                        Sœur Reine · WhatsApp
+                      </span>
+                    </span>
+                  </a>
+                  <a
+                    href="https://wa.me/2250142762017"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="flex items-center gap-4 px-5 py-3.5 rounded-2xl bg-[#FAF3DC] border-2 border-[#C9A227] shadow-lg hover:bg-white transition-colors group"
+                  >
+                    <span className="flex items-center justify-center w-11 h-11 rounded-full bg-[#5B7052] text-white shrink-0 group-hover:scale-105 transition-transform">
+                      <MessageCircle className="w-5 h-5" />
+                    </span>
+                    <span className="min-w-0">
+                      <span className="block font-serif text-lg sm:text-xl font-black text-[#2A0E3D] leading-tight">
+                        +225 01 42 76 20 17
+                      </span>
+                      <span className="block text-xs font-semibold text-[#A3821C] uppercase tracking-wide mt-0.5">
+                        Sœur Afrika · WhatsApp
+                      </span>
+                    </span>
+                  </a>
+                </div>
+
+                <p className="font-serif italic text-sm sm:text-base text-[#C9A227] mt-6">
+                  « Ensemble, soutenons l&apos;œuvre de Dieu ! »
+                </p>
+                <a
+                  href="#don"
+                  className="inline-flex items-center gap-2 mt-5 px-6 py-3 rounded-full bg-[#C9A227] text-[#2A0E3D] font-sans font-bold text-sm shadow-xl hover:bg-[#DDBE55] transition-colors"
+                >
+                  Utiliser le formulaire ci-dessous
+                  <Banknote className="w-4 h-4 shrink-0" />
+                </a>
+              </div>
+
+              {/* Colonne image — l'affiche officielle */}
+              <div className="relative mx-auto w-full max-w-md">
+                <div className="rounded-2xl overflow-hidden border-2 border-[#C9A227] shadow-2xl">
+                  <Image
+                    src="/affiche-donation.jpg"
+                    alt="Affiche DONATION du Mouvement Christ Libère — Sœur Reine +225 07 88 88 03 53, Sœur Afrika +225 01 42 76 20 17"
+                    width={1080}
+                    height={720}
+                    className="w-full h-auto"
+                    priority
+                  />
+                </div>
+                <p className="text-[10px] text-center text-[#FAF6EF]/60 mt-3 font-sans">
+                  Affiche officielle « DONATION » — Arise Afrika · Ésaïe 61
+                </p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
       {/* ════════════════════════ FORMULAIRE DE DON ════════════════════════ */}
       <section id="don" className="bg-[#FAF6EF] py-20 md:py-24">
         <div className="container mx-auto max-w-3xl px-4">
@@ -415,8 +527,10 @@ export function ContribuerView({ hero }: { hero: HeroConfig }) {
                   </p>
                   <p className="text-sm text-[#1E0F2B]/75 leading-relaxed mt-1">
                     Les paiements sécurisés (Mobile Money et carte bancaire)
-                    seront ouverts prochainement. En attendant, votre offrande
-                    peut être remise lors des cultes ou auprès du secrétariat du
+                    seront ouverts prochainement. En attendant, votre don et
+                    votre soutien peuvent être envoyés via WhatsApp aux
+                    contacts du secrétariat ci-dessus (Sœur Reine ou Sœur
+                    Afrika), remis lors des cultes ou auprès du secrétariat du
                     Mouvement.
                   </p>
                 </div>

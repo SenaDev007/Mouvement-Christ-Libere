@@ -1486,6 +1486,31 @@ export function ensureStaffSpaces(): Promise<void> {
         'CREATE INDEX IF NOT EXISTS "MinistryAnnouncement_publishAt_idx" ON "MinistryAnnouncement"("publishAt")'
       );
 
+      // ⑦-bis V4.53 — Publications média : type (annonce | actualite),
+      // chapeau, image de couverture, vidéo uploadée, auteur affiché et
+      // mise en avant — le défilement Hero et les onglets publics les lisent.
+      await db.$executeRawUnsafe(
+        `ALTER TABLE "MinistryAnnouncement" ADD COLUMN IF NOT EXISTS "type" TEXT NOT NULL DEFAULT 'annonce'`
+      );
+      await db.$executeRawUnsafe(
+        `ALTER TABLE "MinistryAnnouncement" ADD COLUMN IF NOT EXISTS "lead" TEXT`
+      );
+      await db.$executeRawUnsafe(
+        `ALTER TABLE "MinistryAnnouncement" ADD COLUMN IF NOT EXISTS "imageUrl" TEXT`
+      );
+      await db.$executeRawUnsafe(
+        `ALTER TABLE "MinistryAnnouncement" ADD COLUMN IF NOT EXISTS "videoUrl" TEXT`
+      );
+      await db.$executeRawUnsafe(
+        `ALTER TABLE "MinistryAnnouncement" ADD COLUMN IF NOT EXISTS "authorName" TEXT`
+      );
+      await db.$executeRawUnsafe(
+        `ALTER TABLE "MinistryAnnouncement" ADD COLUMN IF NOT EXISTS "isFeatured" BOOLEAN NOT NULL DEFAULT false`
+      );
+      await db.$executeRawUnsafe(
+        'CREATE INDEX IF NOT EXISTS "MinistryAnnouncement_type_idx" ON "MinistryAnnouncement"("type")'
+      );
+
       // ⑧ V3.74 — Flux de bout en bout des demandes de rencontre :
       //    · source (SITE = formulaire public pré-rempli / MANUEL =
       //      présentiel, saisie secrétaire) ;

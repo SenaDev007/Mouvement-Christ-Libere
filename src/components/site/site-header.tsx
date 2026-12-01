@@ -46,7 +46,9 @@ const NAV_GROUPS = [
       // ⭐ V3.2 — Dispersés d'Israël regroupé sous « Communauté ».
       { label: "Dispersés", href: "/disperses" },
       // ⭐ V3.67 — Annonces officielles publiques (secrétariat).
-      { label: "Annonces", href: "/annonces" },
+      // ⭐ V4.53 — retitré « Annonces & Actualités » (back-office rédaction :
+      // deux types de publication, même page publique).
+      { label: "Annonces & Actualités", href: "/annonces" },
       // ⭐ V3.67 — Demande de rencontre (porte du secrétariat).
       { label: "Rendez-vous", href: "/rendez-vous" },
       // ⭐ V4.43 — Retraite spirituelle : lieu aménagé en Côte d'Ivoire.
