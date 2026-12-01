@@ -12,7 +12,7 @@ import {
 } from "@/lib/ensure-schema";
 import { categorizeVideo, estRubrique } from "@/lib/video-rubrics";
 import { extraireTiktokId } from "@/lib/tiktok";
-import { publierAnnoncesEchues, listerAnnoncesPubliees } from "@/lib/staff-space/annonces";
+import { publierAnnoncesEchues, listerPublicationsHero } from "@/lib/staff-space/annonces";
 import { COUNTRIES } from "@/lib/data/countries";
 
 /**
@@ -124,11 +124,15 @@ export async function GET() {
         },
       }).catch(() => []),
       (async () => {
-        // Bascule automatique des annonces planifiées arrivées à échéance
+        // Bascule automatique des publications planifiées arrivées à échéance
         // (même comportement que la page publique /annonces).
         await publierAnnoncesEchues().catch(() => {});
-        const { items } = await listerAnnoncesPubliees(50, 0);
-        return items;
+        // ⭐ V4.53 — ANNONCES + ACTUALITÉS avec tous les champs média
+        // (type, chapeau, couverture, vidéo, auteur, à la une) — le mobile
+        // lit LA MÊME SOURCE que le site (table MinistryAnnouncement du
+        // back-office rédaction) ; mises en avant en tête.
+        const { annonces, actualites } = await listerPublicationsHero(50);
+        return [...annonces, ...actualites];
       })().catch(() => []),
       db.liveStream.findMany({
         where: { status: "SCHEDULED", scheduledAt: { gte: new Date() } },
@@ -273,6 +277,14 @@ export async function GET() {
           title: a.title,
           content: a.content,
           category: a.category,
+          // ⭐ V4.53 — champs média de la publication (le mobile affiche
+          // l'image de couverture, lit la vidéo, montre l'auteur).
+          type: a.type,
+          lead: a.lead || "",
+          imageUrl: a.imageUrl || "",
+          videoUrl: a.videoUrl || "",
+          authorName: a.authorName || "",
+          isFeatured: a.isFeatured,
           publishedAt: a.publishedAt?.toISOString() || a.createdAt?.toISOString() || "",
         })),
         lives: {
