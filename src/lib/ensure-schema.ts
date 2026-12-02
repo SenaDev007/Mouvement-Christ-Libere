@@ -1542,6 +1542,28 @@ export function ensureStaffSpaces(): Promise<void> {
         )`
       );
 
+      // ⑦-quater V4.55 — Photos de la COMMUNAUTÉ (section d'accueil
+      // défilante — photos qui basculent avec leur libellé, paramétrables
+      // au back-office /admin/communaute).
+      await db.$executeRawUnsafe(`
+        CREATE TABLE IF NOT EXISTS "CommunityPhoto" (
+          "id" TEXT NOT NULL,
+          "imageUrl" TEXT NOT NULL,
+          "libelle" TEXT,
+          "ordre" INTEGER NOT NULL DEFAULT 0,
+          "isPublished" BOOLEAN NOT NULL DEFAULT true,
+          "createdAt" TIMESTAMPTZ NOT NULL DEFAULT now(),
+          "updatedAt" TIMESTAMPTZ NOT NULL DEFAULT now(),
+          CONSTRAINT "CommunityPhoto_pkey" PRIMARY KEY ("id")
+        )`
+      );
+      await db.$executeRawUnsafe(
+        'CREATE INDEX IF NOT EXISTS "CommunityPhoto_isPublished_idx" ON "CommunityPhoto"("isPublished")'
+      );
+      await db.$executeRawUnsafe(
+        'CREATE INDEX IF NOT EXISTS "CommunityPhoto_ordre_idx" ON "CommunityPhoto"("ordre")'
+      );
+
       // ⑧ V3.74 — Flux de bout en bout des demandes de rencontre :
       //    · source (SITE = formulaire public pré-rempli / MANUEL =
       //      présentiel, saisie secrétaire) ;

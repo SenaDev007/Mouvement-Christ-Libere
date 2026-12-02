@@ -1216,6 +1216,26 @@ model GalleryPhoto {
   @@index([ordre])
 }
 
+// --- V4.55 — Photos de la COMMUNAUTÉ (section d'accueil défilante) ---
+
+// Directive du pasteur : la section « Communauté » de la landing n'est
+// PAS des cartes (affiches/intercession) — c'est des PHOTOS de la
+// communauté qui DÉFILENT et BASCULENT, chacune avec son TITRE/LIBELLÉ,
+// paramétrées au back-office (/admin/communaute). Même mécanique que la
+// galerie : ordre asc, publiées seulement, sync mobile (clé « communaute »).
+model CommunityPhoto {
+  id          String   @id @default(cuid())
+  imageUrl    String   // fichier image (stockage GitHub du ministère)
+  libelle     String?  // titre/libellé affiché sous ou sur la photo
+  ordre       Int      @default(0) // ordre de défilement (asc)
+  isPublished Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([isPublished])
+  @@index([ordre])
+}
+
 // --- V4.54 — Paramètres du site (clé/valeur, éditables au back-office) ---
 
 // Réglages éditables sans redéploiement. Premier usage : les NUMÉROS DE

@@ -17,7 +17,6 @@ import { useEffect, useState } from "react";
 import { LogOut, Menu, X, ExternalLink } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { InstallAppButton } from "@/components/pwa/install-app-button";
 
 export interface SectionNav {
   title: string;
@@ -192,17 +191,7 @@ export function SpaceShell({
 
           {/* Pied de sidebar */}
           <div className="px-5 py-4 border-t border-[#c9a227]/35 space-y-1">
-            {/* ⭐ V3.89 — PWA de l'espace : installation comme application
-                (manifest dédié, même logo — ex. « Secrétariat Christ
-                Libère »). toujoursVisible : le clic ouvre les instructions
-                par navigateur quand le dialogue natif n'est pas disponible. */}
-            {contextePwa && (
-              <InstallAppButton
-                contexte={contextePwa}
-                variante="sidebar"
-                toujoursVisible
-              />
-            )}
+
             <Link
               href={sitePublicUrl}
               target="_blank"

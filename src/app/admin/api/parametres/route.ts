@@ -6,6 +6,8 @@ import {
   CLE_CONTACTS_DON,
   lireContactsDon,
   enregistrerContactsDon,
+  lireAfficheDonation,
+  enregistrerAfficheDonation,
   CONTACTS_DON_DEFAUTS,
   type ContactsDon,
 } from "@/lib/parametres";
@@ -58,7 +60,8 @@ export async function GET(request: NextRequest) {
   if ("reponse" in garde) return garde.reponse;
   try {
     const contacts = await lireContactsDon();
-    return NextResponse.json({ contacts });
+    const afficheDonationUrl = await lireAfficheDonation();
+    return NextResponse.json({ contacts, afficheDonationUrl });
   } catch (error) {
     console.error("[admin/api/parametres] GET error:", error);
     return NextResponse.json(
@@ -75,6 +78,8 @@ export async function PATCH(request: NextRequest) {
     await ensureStaffSpaces();
 
     const body = await request.json();
+
+    // ⭐ V4.55 — deux réglages en un : les contacts ET l'affiche.
     const contacts = validerContacts(body?.contacts);
     if (!contacts) {
       return NextResponse.json(
@@ -86,7 +91,22 @@ export async function PATCH(request: NextRequest) {
       );
     }
 
+    const afficheUrlBrute = body?.afficheDonationUrl;
+    if (
+      typeof afficheUrlBrute !== "string" ||
+      !afficheUrlBrute.trim().startsWith("/")
+    ) {
+      return NextResponse.json(
+        {
+          error:
+            "Affiche invalide — uploadez d'abord la nouvelle affiche (URL interne attendue).",
+        },
+        { status: 400 }
+      );
+    }
+
     await enregistrerContactsDon(contacts);
+    await enregistrerAfficheDonation(afficheUrlBrute);
 
     try {
       await db.auditLog.create({
@@ -97,6 +117,7 @@ export async function PATCH(request: NextRequest) {
             cle: CLE_CONTACTS_DON,
             reine: contacts.reine.telephone,
             afrika: contacts.afrika.telephone,
+            affiche: afficheUrlBrute.trim(),
           } as never,
         },
       });
@@ -104,7 +125,10 @@ export async function PATCH(request: NextRequest) {
       // Audit best-effort.
     }
 
-    return NextResponse.json({ contacts });
+    return NextResponse.json({
+      contacts,
+      afficheDonationUrl: afficheUrlBrute.trim(),
+    });
   } catch (error) {
     console.error("[admin/api/parametres] PATCH error:", error);
     return NextResponse.json(

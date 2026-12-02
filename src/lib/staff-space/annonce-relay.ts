@@ -38,6 +38,8 @@ export interface AnnonceMinistere {
   titre: string;
   contenu: string;
   categorie: string;
+  /** ⭐ V4.55 — annonce ou actualité (le libellé du push s'adapte). */
+  type?: string;
 }
 
 /** Message structuré publié dans le canal d'annonces. */
@@ -137,7 +139,11 @@ async function notifierMembres(titre: string, corps: string): Promise<void> {
           title: titre,
           body: corps,
           data: { type: "annonce_ministere" },
-          androidChannelId: "yeshua_messages",
+          // ⭐ V4.55 — canal Android « annonces_ministere » : importance
+          // MAX avec sonnerie (créé par l'app mobile) — la notification
+          // SONNE même quand l'application est fermée (directive du
+          // pasteur : « une push notification avec une sonnerie »).
+          androidChannelId: "annonces_ministere",
         }),
       ),
     );
@@ -167,11 +173,19 @@ async function notifierMembres(titre: string, corps: string): Promise<void> {
 export async function notifierPublicationAnnonce(
   annonce: AnnonceMinistere
 ): Promise<void> {
-  const categorieLibelle =
-    (ANNONCE_CATEGORIES as Record<string, { libelle: string }>)[annonce.categorie]
-      ?.libelle || "Annonce";
+  // ⭐ V4.55 — annonces ET actualités (même flux rédaction V4.53) : le
+  // libellé du push s'adapte au type de publication.
+  const estActualite = annonce.type === "actualite";
+  const categorieLibelle = estActualite
+    ? "Actualité"
+    : (ANNONCE_CATEGORIES as Record<string, { libelle: string }>)[
+        annonce.categorie
+      ]?.libelle || "Annonce";
   await notifierMembres(
-    `📢 ${categorieLibelle} : ${annonce.titre}`.substring(0, 100),
+    `${estActualite ? "📰" : "📢"} ${categorieLibelle} : ${annonce.titre}`.substring(
+      0,
+      100
+    ),
     annonce.contenu.substring(0, 140),
   );
 }

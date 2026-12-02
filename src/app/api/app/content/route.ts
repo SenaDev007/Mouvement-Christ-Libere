@@ -118,6 +118,7 @@ export async function GET() {
     // bouger le hash → le mobile resynchronise automatiquement sous 60 s.
     try { stamps.galerie = await stampOf(db.galleryPhoto as never, "updatedAt"); } catch { stamps.galerie = null; }
     try { stamps.parametresSite = await stampOf(db.siteSetting as never, "updatedAt"); } catch { stamps.parametresSite = null; }
+    try { stamps.communaute = await stampOf(db.communityPhoto as never, "updatedAt"); } catch { stamps.communaute = null; }
     try { stamps.intercessions = await stampOf(db.intercessionRequest as never, "updatedAt"); } catch { stamps.intercessions = null; }
     try { stamps.disperses = await stampOf(db.disperseMember as never, "createdAt"); } catch { stamps.disperses = null; }
     try { stamps.lives = await stampOf(db.liveStream as never, "updatedAt"); } catch { stamps.lives = null; }

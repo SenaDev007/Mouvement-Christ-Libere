@@ -15,7 +15,6 @@
  *   · ControlesHero — flèches + points de navigation des 3 pages ;
  *   · CommunauteSection — bloc « Une famille spirituelle, un mouvement qui
  *     rassemble » juste après le Hero (directive conservée du pasteur) ;
- *   · DonationSection — bannière DONATION alignée sur l'affiche officielle
  *     (violet impérial + or sacré, les deux numéros WhatsApp cliquables :
  *     Sœur Reine — 07 88 88 03 53, Sœur Afrika — 01 42 76 20 17).
  *
@@ -23,6 +22,7 @@
  * partagée secrétariat / back-office) : force-dynamic côté serveur.
  */
 
+import { useState, useEffect } from "react";
 import { motion } from "framer-motion";
 import Link from "next/link";
 import Image from "next/image";
@@ -472,193 +472,148 @@ export function ControlesHero({
    rassemble » juste après le Hero (directive conservée du pasteur).
    ═══════════════════════════════════════════════════════════════════════ */
 
-const CARTES_COMMUNAUTE = [
-  {
-    titre: "Canaux de vie",
-    texte: "Cultes, enseignements et partages en direct — la vie du corps au quotidien, même à des milliers de kilomètres.",
-    href: "/communaute",
-    icone: Users,
-  },
-  {
-    titre: "Chaîne d'intercession",
-    texte: "Prier ensemble, jour et nuit : vos sujets de prière rejoignent la chaîne portée par toute la communauté.",
-    href: "/intercession",
-    icone: Heart,
-  },
-  {
-    titre: "Yeshua Connect",
-    texte: "L'application de la communauté : messagerie, annonces du ministère et notifications — le mobile lit la même source que le site.",
-    href: "/yeshua-connect",
-    icone: Smartphone,
-  },
-];
-
-export function CommunauteSection() {
-  return (
-    <section className="py-20 bg-white relative overflow-hidden">
-      <div className="absolute top-0 left-1/2 -translate-x-1/2 w-[600px] h-[300px] bg-primary-pale/40 rounded-full blur-[120px] pointer-events-none" />
-
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
-        <div className="text-center max-w-3xl mx-auto mb-12">
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-primary-pale text-primary-deep text-xs font-sans font-bold uppercase tracking-wider mb-3">
-            <span className="relative flex h-2 w-2">
-              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-accent-yellow opacity-75" />
-              <span className="relative inline-flex rounded-full h-2 w-2 bg-accent-yellow" />
-            </span>
-            Communauté
-          </div>
-          <h2 className="font-serif text-3xl sm:text-4xl md:text-5xl font-extrabold text-primary-deep leading-tight">
-            Une famille spirituelle,{" "}
-            <span className="text-accent-dark">un mouvement qui rassemble</span>
-          </h2>
-          <p className="text-sm sm:text-base text-gray-text font-sans leading-relaxed mt-5">
-            Ici, personne ne marche seul : dispersés d&apos;Israël, nouveaux
-            arrivés, serviteurs et intercesseurs forment un seul corps. Les
-            canaux de vie, la chaîne de prière et l&apos;application Yeshua
-            Connect vous tiennent au cœur du Mouvement — où que vous soyez.
-          </p>
-          <motion.div
-            animate={{ scaleX: [0, 1, 1, 0], transformOrigin: ["0% 50%", "0% 50%", "100% 50%", "100% 50%"] }}
-            transition={{ duration: 3, repeat: Infinity, times: [0, 0.15, 0.85, 1], ease: "easeInOut" }}
-            className="h-1 w-16 bg-accent-yellow rounded-full mx-auto mt-6"
-          />
-        </div>
-
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-          {CARTES_COMMUNAUTE.map((c) => {
-            const Icone = c.icone;
-            return (
-              <Link
-                key={c.href}
-                href={c.href}
-                className="group relative bg-cream rounded-2xl border border-primary-green/15 border-t-4 border-t-accent-yellow p-7 shadow-md hover:shadow-xl transition-all duration-300 card-shimmer"
-              >
-                <div className="w-12 h-12 rounded-xl bg-primary-pale flex items-center justify-center mb-4 border border-primary-green/20 group-hover:border-accent-yellow/50 transition-colors">
-                  <Icone className="w-6 h-6 text-accent-dark" />
-                </div>
-                <h3 className="font-serif text-xl font-bold text-primary-deep mb-2">
-                  {c.titre}
-                </h3>
-                <p className="text-sm text-gray-text leading-relaxed mb-4">
-                  {c.texte}
-                </p>
-                <span className="inline-flex items-center gap-1.5 text-sm font-bold text-accent-dark group-hover:gap-3 transition-all duration-300">
-                  Rejoindre
-                  <ArrowRight className="w-4 h-4" />
-                </span>
-              </Link>
-            );
-          })}
-        </div>
-      </div>
-    </section>
-  );
-}
-
 /* ═══════════════════════════════════════════════════════════════════════
-   BANNIÈRE DONATION — alignée sur l'affiche officielle du ministère
-   (violet impérial + or sacré, mêmes textes, numéros WhatsApp cliquables).
+   ⭐ V4.55 — SECTION « COMMUNAUTÉ » — REFONDUE (directive du pasteur :
+   « pas des cartes — des photos de la communauté qui défilent et
+   basculent, avec des titres/libellés pour chaque photo »).
+   Les photos viennent du back-office (/admin/communaute → table
+   CommunityPhoto) : défilement automatique toutes les 6 s, flèches,
+   points, pause au survol. La même source alimente le carrousel d'accueil
+   du mobile (bundle /api/app/sync).
    ═══════════════════════════════════════════════════════════════════════ */
 
-export function DonationSection({
-  contacts = CONTACTS_DON_DEFAUTS,
+/** Photo de la communauté telle que servie par listerPhotosCommunaute(). */
+export interface PhotoCommunauteHero {
+  id: string;
+  imageUrl: string;
+  libelle: string | null;
+  ordre: number;
+}
+
+export function CommunauteSection({
+  photos,
 }: {
-  /* ⭐ V4.54 — contacts de don ÉDITABLES au back-office (/admin/parametres)
-     : la page serveur lit la table SiteSetting (« contacts_don ») et les
-     passe ICI — les numéros ne sont plus jamais codés en dur. */
-  contacts?: ContactsDon;
+  photos: PhotoCommunauteHero[];
 }) {
-  // Deux cartes wa.me construites depuis les contacts (défauts = affiche).
-  const cartes = [contacts.reine, contacts.afrika].filter(
-    (c) => c && c.telephone && lienWa(c.telephone)
-  );
+  const [index, setIndex] = useState(0);
+  const [pause, setPause] = useState(false);
+
+  // Défilement automatique : une photo toutes les 6 secondes (pause au
+  // survol / toucher — même exigence que le reste du site).
+  useEffect(() => {
+    if (pause || photos.length <= 1) return;
+    const t = setInterval(
+      () => setIndex((i) => (i + 1) % photos.length),
+      6000
+    );
+    return () => clearInterval(t);
+  }, [pause, photos.length]);
+
+  if (photos.length === 0) return null;
+  const photo = photos[Math.min(index, photos.length - 1)];
+
   return (
-    <section id="donation" className="py-24 bg-primary-deep relative overflow-hidden">
-      {/* Halos style affiche */}
-      <div className="absolute -top-32 left-1/3 w-[420px] h-[420px] bg-accent-yellow/10 rounded-full blur-[130px] pointer-events-none" />
-      <div className="absolute bottom-0 right-0 w-80 h-80 bg-lavender/10 rounded-full blur-[110px] pointer-events-none" />
+    <section
+      className="py-20 bg-white relative overflow-hidden"
+      onMouseEnter={() => setPause(true)}
+      onMouseLeave={() => setPause(false)}
+    >
+      <div className="absolute top-0 left-1/2 -translate-x-1/2 w-[600px] h-[300px] bg-primary-pale/40 rounded-full blur-[120px] pointer-events-none" />
 
       <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
-        <div className="rounded-3xl border-[3px] border-accent-yellow bg-gradient-to-br from-[#3D1A54] via-[#2A0E3D] to-[#1A0826] p-6 sm:p-10 md:p-12 shadow-2xl relative overflow-hidden">
-          {/* Rayons dorés discrets */}
-          <div
-            className="absolute inset-0 opacity-[0.07] pointer-events-none"
-            style={{
-              background:
-                "repeating-conic-gradient(from 0deg at 50% 0%, #C9A227 0deg 4deg, transparent 4deg 14deg)",
-            }}
-          />
-
-          <div className="relative grid lg:grid-cols-2 gap-8 lg:gap-12 items-center">
-            {/* Colonne texte — les EXACTS textes de l'affiche */}
-            <div className="text-center lg:text-left">
-              <h2 className="font-serif font-black text-4xl sm:text-5xl md:text-6xl tracking-tight text-transparent bg-clip-text bg-gradient-to-b from-gold-light via-accent-yellow to-accent-dark drop-shadow-[0_2px_6px_rgba(0,0,0,0.45)]">
-                DONATION
-              </h2>
-              <p className="font-serif italic text-base sm:text-lg text-[#FAF6EF]/90 mt-4 leading-relaxed">
-                Pour tous vos dons et soutiens pour l&apos;œuvre de Dieu.
-              </p>
-
-              {/* Les numéros — LIENS WHATSAPP CLIQUABLES (éditables au
-                  back-office : /admin/parametres → SiteSetting) */}
-              <div className="mt-7 space-y-3.5 text-left">
-                {cartes.map((contact) => {
-                  const lien = lienWa(contact.telephone) || "#";
-                  return (
-                    <a
-                      key={`${contact.nom}-${contact.telephone}`}
-                      href={lien}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="flex items-center gap-4 px-5 py-3.5 rounded-2xl bg-[#FAF3DC] border-2 border-accent-yellow shadow-lg hover:bg-white transition-colors group"
-                    >
-                      <span className="flex items-center justify-center w-11 h-11 rounded-full bg-[#5B7052] text-white shrink-0 group-hover:scale-105 transition-transform">
-                        <MessageCircle className="w-5 h-5" />
-                      </span>
-                      <span className="min-w-0">
-                        <span className="block font-serif text-lg sm:text-xl font-black text-[#2A0E3D] leading-tight">
-                          {contact.telephone}
-                        </span>
-                        <span className="block text-xs font-semibold text-[#A3821C] uppercase tracking-wide mt-0.5">
-                          {contact.nom} · WhatsApp
-                        </span>
-                      </span>
-                    </a>
-                  );
-                })}
-              </div>
-
-              <p className="font-serif italic text-sm sm:text-base text-accent-yellow mt-6">
-                « Ensemble, soutenons l&apos;œuvre de Dieu ! »
-              </p>
-              <Link
-                href="/contribuer"
-                className="inline-flex items-center gap-2 mt-5 px-6 py-3 rounded-full bg-accent-yellow text-primary-deep font-sans font-bold text-sm shadow-xl hover:bg-gold-light transition-colors"
-              >
-                <PlayCircle className="w-4 h-4 shrink-0" />
-                Page Contribuer — offrandes, dîmes &amp; dons
-              </Link>
-            </div>
-
-            {/* Colonne image — l'affiche officielle */}
-            <div className="relative mx-auto w-full max-w-md">
-              <div className="rounded-2xl overflow-hidden border-2 border-accent-yellow shadow-2xl">
-                <Image
-                  src="/affiche-donation.jpg"
-                  alt="Affiche DONATION du Mouvement Christ Libère — Sœur Reine +225 07 88 88 03 53, Sœur Afrika +225 01 42 76 20 17"
-                  width={1080}
-                  height={720}
-                  className="w-full h-auto"
-                  priority={false}
-                />
-              </div>
-              <p className="text-[10px] text-center text-[#FAF6EF]/60 mt-3 font-sans">
-                Affiche officielle « DONATION » — Arise Afrika · Ésaïe 61
-              </p>
-            </div>
+        {/* Titre de la section */}
+        <div className="text-center mb-10">
+          <div className="inline-block px-3 py-1 rounded-full bg-primary-pale text-primary-deep text-xs font-sans font-bold uppercase tracking-wider mb-4">
+            Communauté
           </div>
+          <h2 className="font-serif text-2xl sm:text-3xl md:text-4xl font-extrabold text-primary-deep leading-snug">
+            Une famille spirituelle qui{" "}
+            <span className="text-accent-dark">marche ensemble</span>
+          </h2>
+        </div>
+
+        {/* ── Photo courante (les photos défilent et basculent) ── */}
+        <div className="relative">
+          <div
+            className="relative rounded-3xl overflow-hidden shadow-2xl border border-accent-yellow/50 bg-primary-deep"
+            style={{ aspectRatio: "16 / 9" }}
+          >
+            <motion.div
+              key={photo.id}
+              initial={{ opacity: 0, scale: 1.03 }}
+              animate={{ opacity: 1, scale: 1 }}
+              transition={{ duration: 0.8, ease: "easeOut" }}
+              className="absolute inset-0"
+            >
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={photo.imageUrl}
+                alt={photo.libelle || "Photo de la communauté"}
+                className="w-full h-full object-cover"
+                loading="lazy"
+              />
+            </motion.div>
+            {/* Dégradé + libellé (titre de la photo) */}
+            <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-[#1A0826]/85 via-[#1A0826]/30 to-transparent px-6 pb-5 pt-16">
+              {photo.libelle && (
+                <motion.p
+                  key={`libelle-${photo.id}`}
+                  initial={{ opacity: 0, y: 12 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ duration: 0.5, delay: 0.15 }}
+                  className="font-serif italic text-base sm:text-lg md:text-xl text-[#FAF6EF] drop-shadow-[0_2px_4px_rgba(0,0,0,0.5)] text-center"
+                >
+                  {photo.libelle}
+                </motion.p>
+              )}
+            </div>
+
+            {/* Flèches */}
+            {photos.length > 1 && (
+              <>
+                <button
+                  onClick={() =>
+                    setIndex((i) => (i - 1 + photos.length) % photos.length)
+                  }
+                  aria-label="Photo précédente"
+                  className="absolute left-3 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-[#1A0826]/70 text-accent-yellow flex items-center justify-center hover:bg-[#1A0826] transition-colors"
+                >
+                  <ChevronLeft className="w-5 h-5" />
+                </button>
+                <button
+                  onClick={() => setIndex((i) => (i + 1) % photos.length)}
+                  aria-label="Photo suivante"
+                  className="absolute right-3 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-[#1A0826]/70 text-accent-yellow flex items-center justify-center hover:bg-[#1A0826] transition-colors"
+                >
+                  <ChevronRight className="w-5 h-5" />
+                </button>
+              </>
+            )}
+          </div>
+
+          {/* Points + compteur */}
+          {photos.length > 1 && (
+            <div className="flex items-center justify-center gap-1.5 mt-5">
+              {photos.map((p, i) => (
+                <button
+                  key={p.id}
+                  onClick={() => setIndex(i)}
+                  aria-label={`Photo communauté : ${i + 1}`}
+                  className={`h-1.5 rounded-full transition-all duration-300 ${
+                    i === index ? "w-6 bg-accent-dark" : "w-1.5 bg-primary-deep/20"
+                  }`}
+                />
+              ))}
+              <span className="text-[10px] text-[#8a8378] font-sans ml-2">
+                {index + 1} / {photos.length}
+              </span>
+            </div>
+          )}
         </div>
       </div>
+
+      {/* Diviseur incliné (ivoire) — comme les autres sections */}
+      <div className="absolute bottom-0 left-0 right-0 h-8 bg-cream" style={{ clipPath: "polygon(0 100%, 100% 100%, 100% 0)" }} />
     </section>
   );
 }

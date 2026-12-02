@@ -21,8 +21,6 @@ import { PageLoader } from "@/components/site/page-loader";
 // Auto-gardé : invisible sur /admin, /secretariat, /tresorerie, /login,
 // /register, si l'application est déjà installée, ou après « Ne plus
 // afficher » (mémoire locale) / fermeture (mémoire de session).
-import { InstallToast } from "@/components/pwa/install-toast";
-import { ServiceWorkerRegister } from "@/components/offline/sw-register";
 
 // ⭐ V3.97 — POLICES DU DESIGN WIN AGRO : Playfair Display (titres serif)
 // + DM Sans (corps) — la typographie du design Win Agro, appliquée à la
@@ -82,31 +80,11 @@ export const metadata: Metadata = {
     "communauté de foi",
   ],
   authors: [{ name: "Mouvement Christ Libère" }],
-  // ⭐ V4.09 — PWA : l'application installée s'appelle désormais
-  //  « Christ Libère » (fini « Site public Christ Libère ») et s'OUVRE
-  //  SUR LA PAGE PRINCIPALE DE L'APPLICATION (/app) — page principale avec
-  //  boutons + menu hamburger, exactement comme la landing du site public.
-  //  NB : l'id du manifest reste "/" → les installations existantes
-  //  conservent leur identité et récupèrent le nouveau start_url au
-  //  rafraîchissement du manifest (cache court 1 h) ; iOS fige le libellé
-  //  au moment de l'installation → réinstaller pour le nouveau titre.
-  //  · Le back-office garde SON manifest dédié (« Back-office Christ
-  //    Libère », start_url /admin/dashboard) → deux apps distinctes.
-  //  · appleWebApp : iOS « Ajouter à l'écran d'accueil » → ouverture PLEIN
-  //    ÉCRAN (standalone) ; nécessaire aussi pour les notifications push
-  //    iOS (≥ 16.4) qui n'existent que dans la PWA installée.
-  applicationName: "Christ Libère",
-  appleWebApp: {
-    capable: true,
-    statusBarStyle: "default",
-    title: "Christ Libère",
-  },
   // ⭐ V3.76 — LOGO « AriseAfrika » MIS À JOUR (2026-09-13) : favicon + icônes
   // LIÉS. Le suffixe ?v=2026-09-13 force le re-téléchargement par les navigateurs
   // qui avaient mis en cache l'ancienne icône (cache immutable 1 an de la
   // config précédente) : le lien <link rel="icon"> émis par Next.js prend le
   // pas sur la requête conventionnelle /favicon.ico.
-  manifest: "/manifest.webmanifest",
   icons: {
     icon: [
       { url: "/favicon.ico?v=2026-09-13", sizes: "48x48", type: "image/x-icon" },
@@ -191,14 +169,8 @@ export default function RootLayout({
                pour TOUS les appels toast de sonner de l'application. */}
         <Toaster />
         <SonnerToaster richColors position="top-center" closeButton />
-        {/* ⭐ V3.84 — Proposition d'installation PWA du site public :
-            toast avec « Installer » + « Ne plus afficher » (voir
-            install-toast.tsx pour les conditions d'affichage). */}
-        <InstallToast />
-        {/* ⭐ V4.10 — SERVICE WORKER « CHRIST LIBÈRE » (scope /) : mode
-            hors ligne de l'application (toutes les pages + images) et
-            notifications push. Rendu nul, aucun impact visuel. */}
-        <ServiceWorkerRegister />
+        
+
       </body>
     </html>
   );

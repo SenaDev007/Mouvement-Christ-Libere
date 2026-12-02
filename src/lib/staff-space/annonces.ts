@@ -37,6 +37,7 @@ export async function publierAnnoncesEchues(): Promise<void> {
         title: true,
         content: true,
         category: true,
+        type: true, // ⭐ V4.55 — libellé du push (annonce/actualité)
       },
       take: 20,
     });
@@ -54,6 +55,7 @@ export async function publierAnnoncesEchues(): Promise<void> {
           titre: annonce.title,
           contenu: annonce.content,
           categorie: annonce.category,
+          type: annonce.type,
         });
       });
     }

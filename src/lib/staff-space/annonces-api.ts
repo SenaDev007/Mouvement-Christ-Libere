@@ -233,6 +233,8 @@ export async function handlerCreerAnnonce(
           titre: annonce.title,
           contenu: annonce.content,
           categorie: annonce.category,
+          // ⭐ V4.55 — le libellé du push distingue annonce/actualité.
+          type: annonce.type,
         });
       });
     }
@@ -400,6 +402,8 @@ export async function handlerModifierAnnonce(
           titre: modifiee.title,
           contenu: modifiee.content,
           categorie: modifiee.category,
+          // ⭐ V4.55 — le libellé du push distingue annonce/actualité.
+          type: modifiee.type,
         });
       });
     }

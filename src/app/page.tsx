@@ -5,7 +5,7 @@ import { LandingView } from "@/components/site/landing-view";
 import { JsonLd, ORGANISATION_MCL } from "@/components/site/json-ld";
 import { listerPublicationsHero } from "@/lib/staff-space/annonces";
 import { listerPhotosGalerie } from "@/lib/galerie";
-import { lireContactsDon } from "@/lib/parametres";
+import { listerPhotosCommunaute } from "@/lib/communaute";
 import { ensureStaffSpaces } from "@/lib/ensure-schema";
 
 /**
@@ -25,8 +25,10 @@ import { ensureStaffSpaces } from "@/lib/ensure-schema";
  * défilement automatique de la section Hero.
  *
  * ⭐ V4.54 — page GALERIE (photos publiées, défilement 5 s, slide d'une
- * minute) et CONTACTS DE DON éditables (/admin/parametres → table
- * SiteSetting — repli sur les défauts de l'affiche si absents).
+ * minute). ⭐ V4.55 — la section « Communauté » devient un carrousel de
+ * photos paramétrable (/admin/communaute) ; la section DONATION est
+ * retirée de la landing (l'affiche vit désormais UNIQUEMENT sur
+ * /contribuer — directive du pasteur).
  */
 export const dynamic = "force-dynamic";
 
@@ -43,7 +45,7 @@ export const metadata: Metadata = {
 };
 
 export default async function Home() {
-  const [hero, photos, publications, galerie, contactsDon] = await Promise.all([
+  const [hero, photos, publications, galerie, communaute] = await Promise.all([
     getHero("landing"),
     photosServiteurs(),
     // Colonnes V4.53 garanties avant la première lecture (type, lead,
@@ -51,8 +53,8 @@ export default async function Home() {
     ensureStaffSpaces().then(() => listerPublicationsHero()).catch(() => ({ annonces: [], actualites: [] })),
     // ⭐ V4.54 — photos de la galerie publiées (table GalleryPhoto).
     listerPhotosGalerie().catch(() => []),
-    // ⭐ V4.54 — contacts de don éditables (SiteSetting « contacts_don »).
-    lireContactsDon().catch(() => null),
+    // ⭐ V4.55 — photos de la communauté publiées (table CommunityPhoto).
+    listerPhotosCommunaute().catch(() => []),
   ]);
   hero.data.pamPhoto = photos.afrika;
   hero.data.kongoPhoto = photos.kongo;
@@ -79,7 +81,7 @@ export default async function Home() {
         hero={hero}
         publications={publications}
         photosGalerie={galerie}
-        contactsDon={contactsDon ?? undefined}
+        photosCommunaute={communaute}
       />
     </>
   );

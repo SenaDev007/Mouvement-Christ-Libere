@@ -17,7 +17,6 @@ import { cn } from "@/lib/utils";
 // ⭐ V3.80 — PWA : bouton « Installer l'application » — rend l'installation
 // du site public (« Site public Christ Libère », icône = logo) découvrable
 // sur smartphone comme sur desktop.
-import { InstallAppButton } from "@/components/pwa/install-app-button";
 
 interface FooterLink {
   label: string;
@@ -135,7 +134,6 @@ export const Footer = ({
                   ouverture directe sans passer par le lien). Toujours visible :
                   le clic déclenche l'installation native (Chrome/Edge/Android)
                   ou ouvre les instructions (iOS, Firefox). */}
-              <InstallAppButton contexte="public" variante="or" toujoursVisible />
             </div>
 
             {/* ═══ Colonnes Parole / Médias / Communauté (façon Win Agro) ═══ */}

@@ -30,14 +30,12 @@ import {
   Image as ImageIcon,
   Building2,
   Wallet,
-  CreditCard,
   HeartHandshake,
   Images,
   Settings,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useEffect, useState } from "react";
-import { InstallAppButton } from "@/components/pwa/install-app-button";
 
 const NAV_SECTIONS = [
   {
@@ -63,6 +61,9 @@ const NAV_SECTIONS = [
       // ⭐ V4.54 — Galerie photos : slide « Galerie » du Hero (photos +
       // textes accompagnant — défilement 5 s, slide d'une minute).
       { label: "Galerie", href: "/admin/galerie", icon: Images },
+      // ⭐ V4.55 — Communauté : photos défilantes de la section d'accueil
+      // (photos qui basculent avec leur libellé — pas des cartes).
+      { label: "Communauté", href: "/admin/communaute", icon: Users },
     ],
   },
   {
@@ -113,10 +114,6 @@ const NAV_SECTIONS = [
       // ⭐ V4.54 — Paramètres du site : contacts de don éditables (Sœur
       // Reine / Sœur Afrika — les numéros ne sont plus codés en dur).
       { label: "Paramètres dons", href: "/admin/parametres", icon: Settings },
-      // ⭐ V3.83 — Configuration des passerelles de paiement (FedaPay /
-      // Paystack : clés API chiffrées, webhooks, activation, test) —
-      // réservée aux super admins (Pasteur Kongo & Sœur Afrika).
-      { label: "Passerelles de paiement", href: "/admin/paiements", icon: CreditCard },
       // ⭐ V3.2 — Intercession : les demandes arrivent DIRECTEMENT ici
       // (plus de redirection vers la page publique — confidentialité).
       { label: "Intercession", href: "/admin/intercession", icon: Heart },
@@ -276,7 +273,6 @@ export function AdminShell({
                 manifest dédié lié par src/app/admin/layout.tsx). toujoursVisible :
                 le clic ouvre les instructions par navigateur quand le dialogue
                 natif n'est pas disponible (Firefox, iOS…). */}
-            <InstallAppButton contexte="admin" variante="sidebar" toujoursVisible />
             <Link
               href={sitePublicUrl}
               target="_blank"

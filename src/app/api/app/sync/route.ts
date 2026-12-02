@@ -13,7 +13,8 @@ import {
 import { categorizeVideo, estRubrique } from "@/lib/video-rubrics";
 import { extraireTiktokId } from "@/lib/tiktok";
 import { publierAnnoncesEchues, listerPublicationsHero } from "@/lib/staff-space/annonces";
-import { lireContactsDon } from "@/lib/parametres";
+import { lireContactsDon, lireAfficheDonation } from "@/lib/parametres";
+import { listerPhotosCommunaute } from "@/lib/communaute";
 import { COUNTRIES } from "@/lib/data/countries";
 
 /**
@@ -309,6 +310,14 @@ export async function GET() {
         // affiche ces numéros — plus jamais codés en dur (repli sur les
         // défauts de l'affiche si la clé est absente).
         contacts: await lireContactsDon(),
+        // ⭐ V4.55 — AFFICHE « DONATION » éditable (/admin/parametres →
+        // SiteSetting « affiche_donation ») : la page Contribuer du mobile
+        // affiche cette image (repli = affiche officielle du dépôt).
+        afficheDonation: await lireAfficheDonation(),
+        // ⭐ V4.55 — PHOTOS DE LA COMMUNAUTÉ (section d'accueil défilante
+        // — photos qui basculent avec leur libellé, /admin/communaute) :
+        // même source que la landing (table CommunityPhoto).
+        communaute: await listerPhotosCommunaute().catch(() => []),
         lives: {
           enCours: liveEnCours
             ? {

@@ -21,6 +21,14 @@ import {
 
 export const CLE_CONTACTS_DON = "contacts_don";
 
+// ⭐ V4.55 — L'AFFICHE « DONATION » elle-même est éditable : la page
+// /contribuer affiche l'image enregistrée ici (upload au back-office,
+// stockage GitHub) — directive du pasteur : « il faut que l'image de
+// l'affiche soit éditable dans le back-office pour qu'on puisse plus
+// tard la changer ». Défaut = affiche officielle du dépôt public.
+export const CLE_AFFICHE_DONATION = "affiche_donation";
+export const AFFICHE_DONATION_DEFAUT = "/affiche-donation.jpg";
+
 // ⭐ V4.54 — types, défauts et lien WhatsApp VIVENT dans le module
 // partagé client-safe (contacts-don-partages.ts) : ce fichier serveur
 // les réexporte (une seule source pour le repli de l'affiche).
@@ -80,5 +88,36 @@ export async function enregistrerContactsDon(contacts: ContactsDon): Promise<voi
     where: { key: CLE_CONTACTS_DON },
     update: { value: JSON.stringify(contacts) },
     create: { key: CLE_CONTACTS_DON, value: JSON.stringify(contacts) },
+  });
+}
+
+/**
+ * ⭐ V4.55 — Lit l'URL de l'AFFICHE « DONATION » (back-office d'abord,
+ * affiche officielle du dépôt sinon). Ne jette JAMAIS.
+ */
+export async function lireAfficheDonation(): Promise<string> {
+  try {
+    await ensureStaffSpaces();
+    const ligne = await db.siteSetting.findUnique({
+      where: { key: CLE_AFFICHE_DONATION },
+      select: { value: true },
+    });
+    if (ligne?.value?.trim()) return ligne.value.trim();
+  } catch (e) {
+    console.warn(
+      "[parametres] Lecture affiche_donation impossible, défaut utilisé :",
+      e instanceof Error ? e.message : e
+    );
+  }
+  return AFFICHE_DONATION_DEFAUT;
+}
+
+/** Enregistre l'URL de l'affiche (upsert — appelé par /admin/api/parametres). */
+export async function enregistrerAfficheDonation(url: string): Promise<void> {
+  await ensureStaffSpaces();
+  await db.siteSetting.upsert({
+    where: { key: CLE_AFFICHE_DONATION },
+    update: { value: url.trim().substring(0, 600) },
+    create: { key: CLE_AFFICHE_DONATION, value: url.trim().substring(0, 600) },
   });
 }

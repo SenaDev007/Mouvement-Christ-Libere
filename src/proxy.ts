@@ -25,13 +25,14 @@ const PUBLIC_ADMIN_PATHS = ["/admin/login", "/admin/api/login"];
 const ADMIN_API_AVEC_GARDE_PROPRE = [
   "/admin/api/staff",
   "/admin/api/demandes",
-  "/admin/api/paiements",
   "/admin/api/annonces",
   "/admin/api/studio",
-  // ⭐ V4.54 — Galerie photos (slide Hero + page publique) et Paramètres
-  // du site (contacts de don éditables — numéros plus jamais codés en
-  // dur) : garde exigerSession SUPER_ADMIN — 401/403 JSON.
+  // ⭐ V4.54/V4.55 — Galerie photos (slide Hero + page publique),
+  // Communauté (photos défilantes) et Paramètres du site (contacts de
+  // don éditables + affiche DONATION éditable) : garde exigerSession
+  // SUPER_ADMIN — 401/403 JSON.
   "/admin/api/galerie",
+  "/admin/api/communaute",
   "/admin/api/parametres",
 ];
 

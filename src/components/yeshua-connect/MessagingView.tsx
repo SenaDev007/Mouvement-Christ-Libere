@@ -1311,21 +1311,9 @@ export function MessagingView() {
           const title = conv?.name || "Yeshua Connect";
           const contentPreview = (msg.content || (msg.attachmentName ? `📎 ${msg.attachmentName}` : "Nouveau message")).substring(0, 200);
           const body = `${msg.senderName}: ${contentPreview}`;
-          // Préférer le service worker (notifications riches, persistantes),
-          // fallback sur `new Notification` (plus simple mais moins puissant).
-          if ("serviceWorker" in navigator && navigator.serviceWorker) {
-            navigator.serviceWorker.getRegistration("/sw-push.js").then((reg) => {
-              if (reg) {
-                reg.showNotification(title, { body, tag: msg.id, icon: "/icon.png" });
-              } else {
-                new Notification(title, { body, tag: msg.id });
-              }
-            }).catch(() => {
-              try { new Notification(title, { body, tag: msg.id }); } catch {}
-            });
-          } else {
-            new Notification(title, { body, tag: msg.id });
-          }
+          // ⭐ V4.55 — PWA supprimée (app mobile officielle) : notification
+          // navigateur simple (l'app mobile reçoit les push via FCM).
+          try { new Notification(title, { body, tag: msg.id }); } catch {}
         }
       } catch (e) {
         console.error("notif:", e);

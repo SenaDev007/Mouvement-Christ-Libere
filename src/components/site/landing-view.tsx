@@ -31,11 +31,10 @@ import {
   SlideGalerie,
   ControlesHero,
   CommunauteSection,
-  DonationSection,
   type PublicationHero,
   type PhotoGalerieHero,
+  type PhotoCommunauteHero,
 } from "@/components/site/hero-pages";
-import type { ContactsDon } from "@/lib/contacts-don-partages";
 import {
   Sparkles, BookOpen, FileText, Video, Users, ArrowRight,
   Music, Globe2, ScrollText, Heart, Infinity as InfinityIcon, Mountain,
@@ -195,51 +194,6 @@ const RESSOURCES = [
 ];
 
 /* ============================================================
-   POURQUOI LE MOUVEMENT — 5 cartes façon WhyUs de Win Agro
-   ============================================================ */
-
-const DIFFERENTIATIONS = [
-  {
-    num: "01",
-    tag: "LE RÉVEIL & LA TROMPETTE",
-    title: "Au son du chofar",
-    description:
-      "Le chofar retentit pour réveiller les cœurs et annoncer le retour de Yeshoua. Tout le Mouvement vit tourné vers cette espérance.",
-    icon: Music,
-  },
-  {
-    num: "02",
-    tag: "PROPHÉTIE & RASSEMBLEMENT",
-    title: "Les dispersés d'Israël",
-    description:
-      "« Rassemblez mes dispersés » : une carte mondiale relie les fils et filles de la diaspora qui se joignent au Mouvement, où qu'ils soient.",
-    icon: Globe2,
-  },
-  {
-    num: "03",
-    tag: "LA PAROLE SANS FILTRE",
-    title: "Bible du Royaume",
-    description:
-      "6 versions, concordance de Strong, hébreu originel et Peshitta : étudier les Écritures en profondeur, sans intermédiaire.",
-    icon: ScrollText,
-  },
-  {
-    num: "04",
-    tag: "COMMUNAUTÉ VIVANTE",
-    title: "Un corps, un seul Esprit",
-    description:
-      "Yeshua Connect, chaîne d'intercession, rendez-vous pastoraux : une vraie vie d'église, en ligne et dans le monde réel.",
-    icon: Users,
-  },
-  {
-    num: "05",
-    tag: "INTÉGRITÉ DES CONTENUS",
-    title: "Intégralité conservée",
-    description:
-      "Enseignements, vies et lives publiés sans coupure ni dénaturation : ce qui est donné est gardé, intégralement.",
-    icon: InfinityIcon,
-  },
-];
 
 /* ============================================================
    TÉMOIGNAGES DES CROYANTS — carrousel marquee façon Win Agro
@@ -374,17 +328,18 @@ export function LandingView({
   hero,
   publications,
   photosGalerie,
-  contactsDon,
+  photosCommunaute,
 }: {
   hero: HeroConfig;
   /* ⭐ V4.53 — annonces & actualités publiées (back-office) pour le
      défilement du Hero. Serveur → client, force-dynamic : toute
      publication sortie du back-office défile immédiatement. */
   publications: { annonces: PublicationHero[]; actualites: PublicationHero[] };
-  /* ⭐ V4.54 — photos de la GALERIE (page Hero dédiée, défilement 5 s) et
-     contacts de don éditables (bannière DONATION — plus jamais codés en dur). */
+  /* ⭐ V4.54 — photos de la GALERIE (page Hero dédiée, défilement 5 s). */
   photosGalerie: PhotoGalerieHero[];
-  contactsDon?: ContactsDon;
+  /* ⭐ V4.55 — photos de la COMMUNAUTÉ (section défilante avec libellés,
+     paramétrable au back-office /admin/communaute). */
+  photosCommunaute: PhotoCommunauteHero[];
 }) {
   const [statsData, setStatsData] = useState<Record<string, number> | null>(null);
   const [temoignages, setTemoignages] = useState<CarteTemoignage[]>([]);
@@ -408,6 +363,7 @@ export function LandingView({
   const annoncesHero = publications?.annonces ?? [];
   const actualitesHero = publications?.actualites ?? [];
   const galerieHero = photosGalerie ?? [];
+  const communauteHero = photosCommunaute ?? [];
   const [pageHero, setPageHero] = useState(0);
   const [indexAnnonce, setIndexAnnonce] = useState(0);
   const [indexActualite, setIndexActualite] = useState(0);
@@ -763,7 +719,7 @@ export function LandingView({
           le bloc « famille spirituelle / mouvement qui rassemble »
           juste après le Hero)
           ══════════════════════════════════════════════════════════ */}
-      <CommunauteSection />
+      <CommunauteSection photos={photosCommunaute} />
 
       {/* ══════════════════════════════════════════════════════════
           STATS — 4 compteurs animés (design Stats de Win Agro)
@@ -1097,150 +1053,7 @@ export function LandingView({
         </div>
       </section>
 
-      {/* ══════════════════════════════════════════════════════════
-          POURQUOI LE MOUVEMENT — 5 cartes façon WhyUs de Win Agro
-          ══════════════════════════════════════════════════════════ */}
-      <section className="py-24 bg-white relative overflow-hidden">
-        <div className="absolute bottom-10 right-0 w-72 h-72 bg-primary-pale rounded-full blur-3xl opacity-50 -z-10" />
 
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="max-w-4xl mx-auto text-center mb-16">
-            <div className="inline-block px-3 py-1 rounded-full bg-primary-pale text-primary-deep text-xs font-sans font-bold uppercase tracking-wider mb-4">
-              Pourquoi le Mouvement Christ Libère
-            </div>
-            <motion.h2
-              initial={{ opacity: 0, y: 20 }}
-              whileInView={{ opacity: 1, y: 0 }}
-              viewport={{ once: true }}
-              transition={{ duration: 0.6 }}
-              className="font-serif text-2xl sm:text-3xl md:text-4xl font-extrabold text-primary-deep leading-snug"
-            >
-              «&nbsp;Beaucoup prêchent un évangile de confort.{" "}
-              <span className="relative inline-block text-accent-dark">
-                Nous annonçons celui du réveil.
-                <motion.span
-                  animate={{ scaleX: [0, 1, 1, 0], transformOrigin: ["0% 50%", "0% 50%", "100% 50%", "100% 50%"] }}
-                  transition={{ duration: 3, repeat: Infinity, times: [0, 0.15, 0.85, 1], ease: "easeInOut" }}
-                  className="absolute bottom-0 left-0 w-full h-[4px] bg-accent-yellow rounded-full"
-                />
-              </span>{" "}
-              Ce n&apos;est pas le même message.&nbsp;»
-            </motion.h2>
-            <motion.div
-              animate={{ scaleX: [0, 1, 1, 0], transformOrigin: ["0% 50%", "0% 50%", "100% 50%", "100% 50%"] }}
-              transition={{ duration: 3, repeat: Infinity, times: [0, 0.15, 0.85, 1], ease: "easeInOut" }}
-              className="h-1 w-16 bg-accent-yellow mx-auto mt-6 rounded-full"
-            />
-          </div>
-
-          <motion.div
-            initial="hidden"
-            whileInView="visible"
-            viewport={{ once: true, margin: "-100px" }}
-            variants={{ hidden: {}, visible: { transition: { staggerChildren: 0.08 } } }}
-            className="flex flex-wrap justify-center gap-8 w-full mt-6"
-          >
-            {DIFFERENTIATIONS.map((item) => {
-              const Icone = item.icon;
-              return (
-                <motion.div
-                  key={item.num}
-                  variants={{ hidden: { opacity: 0, y: 30 }, visible: { opacity: 1, y: 0, transition: { duration: 0.5, ease: "easeOut" } } }}
-                  whileHover={{
-                    y: -6,
-                    scale: 1.02,
-                    borderColor: "rgba(201, 162, 39, 0.3)",
-                    boxShadow: "0 20px 25px -5px rgba(42, 14, 61, 0.08), 0 8px 10px -6px rgba(42, 14, 61, 0.08)",
-                  }}
-                  className="max-w-72 w-full bg-cream/40 border border-primary-green/10 rounded-2xl p-4 shadow-sm transition-all duration-300 flex flex-col justify-between cursor-pointer"
-                >
-                  <div>
-                    <div className="w-full aspect-[4/3] rounded-xl overflow-hidden relative shadow-sm border border-primary-green/5 bg-gradient-to-br from-primary-deep via-primary-deep to-noir-vert flex items-center justify-center">
-                      <div className="absolute top-2.5 left-2.5 px-2.5 py-0.5 rounded-full bg-white/90 backdrop-blur-sm text-[10px] font-sans font-black text-accent-dark shadow-sm z-10">
-                        {item.num}
-                      </div>
-                      <Icone className="w-14 h-14 text-accent-yellow drop-shadow-lg animate-float" />
-                      <div className="absolute inset-0 bg-grain opacity-[0.08] mix-blend-overlay" />
-                    </div>
-                    <p className="text-[9px] font-sans font-black uppercase tracking-wider text-accent-dark mt-4">
-                      {item.tag}
-                    </p>
-                    <h3 className="text-base font-serif font-bold text-primary-deep mt-2 leading-tight text-left">
-                      {item.title}
-                    </h3>
-                    <p className="text-xs text-gray-text font-sans mt-2.5 leading-relaxed text-left">
-                      {item.description}
-                    </p>
-                  </div>
-                </motion.div>
-              );
-            })}
-          </motion.div>
-        </div>
-      </section>
-
-      {/* ══════════════════════════════════════════════════════════
-          TÉMOIGNAGES — carrousel marquee double rangée (Win Agro)
-          ══════════════════════════════════════════════════════════ */}
-      <section className="py-24 bg-cream relative overflow-hidden">
-        <div className="absolute inset-0 bg-grain opacity-[0.03] pointer-events-none" />
-
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
-          <div className="text-center max-w-3xl mx-auto mb-16">
-            <div className="inline-block px-3 py-1 rounded-full bg-primary-pale text-primary-deep text-xs font-sans font-bold uppercase tracking-wider mb-4 border border-primary-green/10">
-              Vies transformées
-            </div>
-            <motion.h2
-              initial={{ opacity: 0, y: 20 }}
-              whileInView={{ opacity: 1, y: 0 }}
-              viewport={{ once: true }}
-              transition={{ duration: 0.6 }}
-              className="font-serif text-3xl sm:text-4xl md:text-5xl font-extrabold text-primary-deep leading-tight"
-            >
-              Ils ont rencontré Yeshoua.
-            </motion.h2>
-            <p className="text-accent-dark font-serif text-lg sm:text-xl font-bold mt-2">
-              Voilà ce que Dieu fait au milieu de son peuple.
-            </p>
-            <motion.div
-              animate={{ scaleX: [0, 1, 1, 0], transformOrigin: ["0% 50%", "0% 50%", "100% 50%", "100% 50%"] }}
-              transition={{ duration: 3, repeat: Infinity, times: [0, 0.15, 0.85, 1], ease: "easeInOut" }}
-              className="h-1 w-16 bg-accent-yellow mx-auto mt-6 rounded-full"
-            />
-            <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
-              {/* ⭐ V3.100 — Distinction : la section « Vies transformées »
-                  renvoie vers la page des CROYANTS (plus /temoignages,
-                  réservé aux récits d'Afrika & du Pasteur Kongo). */}
-              <Link
-                href="/vie-transformee"
-                className="px-6 py-3 rounded-full bg-primary-green text-[#1E0F2B] font-bold text-xs hover:bg-primary-green/90 transition-all shadow-md hover:shadow-lg cursor-pointer transform hover:-translate-y-0.5 inline-flex items-center gap-2"
-              >
-                ⭐ Lire tous les témoignages
-              </Link>
-              <SoumissionTemoignage variante="or" libelle="Partager votre témoignage" />
-            </div>
-          </div>
-        </div>
-
-        {/* Uniquement les VRAIS témoignages validés — aucune carte
-            de remplacement. Section réduite aux titre + CTA tant
-            qu'aucun témoignage n'a été publié. */}
-        {temoignages.length > 0 && (
-          <div className="space-y-6 w-full relative z-10 select-none">
-            <RangeeTemoignages cartes={firstRow} direction="left" />
-            {isLargeSet && (
-              <RangeeTemoignages cartes={secondRow} direction="right" />
-            )}
-          </div>
-        )}
-      </section>
-
-      {/* ══════════════════════════════════════════════════════════
-          DONATION (⭐ V4.53 — alignée sur l'affiche officielle : violet
-          impérial + or ; ⭐ V4.54 — les NUMÉROS sont éditables au
-          back-office /admin/parametres, plus jamais codés en dur)
-          ══════════════════════════════════════════════════════════ */}
-      <DonationSection contacts={contactsDon} />
     </div>
   );
 }
