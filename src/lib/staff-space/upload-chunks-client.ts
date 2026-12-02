@@ -27,8 +27,13 @@ export interface OptionsEnvoiMedia {
   apiBase: string;
   fichier: File;
   kind: "image" | "video";
-  /** Progression 0–100 (arrondi). */
-  onProgress?: (pourcentage: number) => void;
+  /**
+   * Progression 0–100 (arrondi) + info courte : « Envoi direct » ou
+   * « Envoi par morceaux (3/13) ». Cette info sert aussi de MARQUEUR DE
+   * VERSION : si elle n'apparaît pas pendant un gros fichier, le navigateur
+   * exécute encore un ancien code (recharger la page avec Ctrl+F5).
+   */
+  onProgress?: (pourcentage: number, info?: string) => void;
 }
 
 /** Tranche envoyée au serveur : 3 Mo (< 4,5 Mo Vercel, marge multipart). */
@@ -55,7 +60,11 @@ function lireErreur(statut: number, texte: string): string {
       const data = JSON.parse(texte) as { error?: string };
       if (data && typeof data.error === "string" && data.error.trim()) return data.error;
     } catch {
-      // Réponse non JSON (page HTML d'erreur infrastructure, etc.)
+      // Réponse non JSON : page HTML d'erreur d'infrastructure.
+      if (texte.trimStart().startsWith("<")) {
+        return `Le pare-feu du site a bloqué la requête (HTTP ${statut}) — réessayez dans une minute.`;
+      }
+      if (texte.trim()) return `Réponse illisible du serveur (HTTP ${statut}) — réessayez.`;
     }
   }
   return messageSelonStatut(statut);
@@ -67,7 +76,7 @@ function envoiUnique(
   apiBase: string,
   fichier: File,
   kind: "image" | "video",
-  onProgress?: (pourcentage: number) => void
+  onProgress?: (pourcentage: number, info?: string) => void
 ): Promise<ResultatMediaUpload> {
   return new Promise((resolve, reject) => {
     const fd = new FormData();
@@ -75,9 +84,10 @@ function envoiUnique(
     fd.append("file", fichier);
     const xhr = new XMLHttpRequest();
     xhr.open("POST", `${apiBase}/upload`);
+    onProgress?.(0, "Envoi direct");
     xhr.upload.onprogress = (e) => {
       if (e.lengthComputable && onProgress) {
-        onProgress(Math.min(99, Math.round((e.loaded / e.total) * 100)));
+        onProgress(Math.min(99, Math.round((e.loaded / e.total) * 100)), "Envoi direct");
       }
     };
     xhr.onload = () => {
@@ -86,13 +96,13 @@ function envoiUnique(
           const data = JSON.parse(xhr.responseText || "{}") as
             (Partial<ResultatMediaUpload> & { error?: string });
           if (data.url) {
-            onProgress?.(100);
+            onProgress?.(100, "Envoi direct");
             resolve(data as ResultatMediaUpload);
             return;
           }
           reject(new Error(data.error || "L'envoi a échoué — réessayez."));
         } catch {
-          reject(new Error(`Réponse illisible du serveur (HTTP ${xhr.status}) — réessayez.`));
+          reject(new Error(lireErreur(xhr.status, xhr.responseText)));
         }
       } else {
         reject(new Error(lireErreur(xhr.status, xhr.responseText)));
@@ -158,11 +168,11 @@ async function envoiParMorceaux(
   apiBase: string,
   fichier: File,
   kind: "image" | "video",
-  onProgress?: (pourcentage: number) => void
+  onProgress?: (pourcentage: number, info?: string) => void
 ): Promise<ResultatMediaUpload> {
   const nbMorceaux = Math.ceil(fichier.size / TAILLE_MORCEAU);
 
-  onProgress?.(0);
+  onProgress?.(0, `Envoi par morceaux (0/${nbMorceaux})`);
   const init = await postJson(`${apiBase}/upload/init`, {
     kind,
     tailleTotale: fichier.size,
@@ -175,9 +185,13 @@ async function envoiParMorceaux(
   for (let index = 0; index < nbMorceaux; index++) {
     const tranche = fichier.slice(index * TAILLE_MORCEAU, (index + 1) * TAILLE_MORCEAU);
     await envoyerUnMorceau(apiBase, uploadId, index, tranche);
-    onProgress?.(Math.min(99, Math.round(((index + 1) / (nbMorceaux + 1)) * 100)));
+    onProgress?.(
+      Math.min(99, Math.round(((index + 1) / (nbMorceaux + 1)) * 100)),
+      `Envoi par morceaux (${index + 1}/${nbMorceaux})`
+    );
   }
 
+  onProgress?.(99, "Assemblage du fichier sur le serveur…");
   const fin = await postJson(`${apiBase}/upload/finish`, {
     uploadId,
     kind,

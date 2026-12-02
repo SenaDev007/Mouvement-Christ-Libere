@@ -165,6 +165,7 @@ function ChampMedia({
 }) {
   const [enCours, setEnCours] = useState(false);
   const [progression, setProgression] = useState(0);
+  const [infoEnvoi, setInfoEnvoi] = useState("");
   const [erreurLocale, setErreurLocale] = useState("");
   const [nomFichier, setNomFichier] = useState("");
   const refFichier = useRef<HTMLInputElement>(null);
@@ -174,11 +175,20 @@ function ChampMedia({
     setNomFichier(fichier.name);
     setEnCours(true);
     setProgression(0);
+    setInfoEnvoi("");
     /* ⭐ V4.59 — envoi AUTO : ≤ 3,5 Mo → un seul POST ; au-delà → morceaux
        de 3 Mo (contourne le plafond de 4,5 Mo par requête de Vercel qui
        faisait échouer toute vidéo avec « Réponse illisible du serveur »).
        Les erreurs sont désormais explicites (cause + code HTTP). */
-    envoyerMediaFichier({ apiBase, fichier, kind, onProgress: setProgression })
+    envoyerMediaFichier({
+      apiBase,
+      fichier,
+      kind,
+      onProgress: (pourcentage, info) => {
+        setProgression(pourcentage);
+        if (info) setInfoEnvoi(info);
+      },
+    })
       .then((resultat) => {
         setProgression(100);
         onChange(resultat.url);
@@ -240,7 +250,7 @@ function ChampMedia({
         <div className="space-y-1.5">
           <div className="flex items-center gap-2 text-[10px] text-[#8a8378]">
             <Loader2 className="w-3 h-3 animate-spin" />
-            Envoi vers le stockage GitHub — {nomFichier} ({progression} %)
+            {infoEnvoi || "Envoi vers le stockage GitHub"} — {nomFichier} ({progression} %)
           </div>
           <div className="h-1.5 w-full rounded-full bg-[#c9a227]/15 overflow-hidden">
             <div
@@ -249,9 +259,9 @@ function ChampMedia({
             />
           </div>
           <p className="text-[10px] text-[#8a8378]">
-            Les gros fichiers (vidéos de plus de 75 Mo) partent automatiquement
-            dans les versions GitHub — ne fermez pas la fenêtre pendant
-            l&apos;envoi.
+            Ne fermez pas la fenêtre pendant l&apos;envoi — chaque morceau part
+            automatiquement vers le stockage GitHub, puis le fichier est
+            assemblé et publié.
           </p>
         </div>
       ) : (

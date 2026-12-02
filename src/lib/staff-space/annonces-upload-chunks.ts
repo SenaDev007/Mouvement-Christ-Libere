@@ -36,6 +36,7 @@ import {
   deleteFromGithub,
   isGithubStorageConfigured,
   uploadToGithub,
+  uploadToGithubRelease,
   type MediaType,
 } from "@/lib/github-storage";
 
@@ -51,6 +52,9 @@ export const NB_MORCEAUX_MAX = 80;
 export const TAILLE_MAX_VIDEO_MORCEAUX = 200 * 1024 * 1024;
 /** Image de couverture : 15 Mo (inchangé). */
 export const TAILLE_MAX_IMAGE = 15 * 1024 * 1024;
+/** Au-delà de 60 Mo, le fichier final part en GitHub RELEASES (upload
+ * binaire direct) au lieu du PUT Contents base64 — plus rapide et sûr. */
+const SEUIL_RELEASE_MORCEAUX = 60 * 1024 * 1024;
 
 const EXTENSIONS_IMAGE = new Set(["jpg", "jpeg", "png", "webp", "gif"]);
 const EXTENSIONS_VIDEO = new Set(["mp4", "webm", "mov", "m4v", "mkv", "avi"]);
@@ -307,10 +311,19 @@ export async function handlerFinaliserUpload(
     : (EXTENSIONS_VIDEO.has(extBrute) ? extBrute : "mp4");
 
   try {
-    // ① Télécharger les tranches dans l'ordre (séquentiel, mémoire maîtrisée).
-    const parts: Buffer[] = [];
-    for (let index = 0; index < nbMorceaux; index++) {
-      parts.push(await telechargerMorceau(uploadId, index));
+    // ① Télécharger les tranches PAR LOTS DE 4 (2× plus rapide qu'en
+    // séquentiel — le finish doit tenir dans le budget serveur).
+    const parts: Buffer[] = new Array(nbMorceaux);
+    const LOT_TELECHARGEMENT = 4;
+    for (let depart = 0; depart < nbMorceaux; depart += LOT_TELECHARGEMENT) {
+      const indices = Array.from(
+        { length: Math.min(LOT_TELECHARGEMENT, nbMorceaux - depart) },
+        (_, i) => depart + i
+      );
+      const lot = await Promise.all(
+        indices.map(async (index) => ({ index, tampon: await telechargerMorceau(uploadId, index) }))
+      );
+      for (const { index, tampon } of lot) parts[index] = tampon;
     }
     const complet = Buffer.concat(parts);
     if (complet.length !== tailleTotale) {
@@ -319,9 +332,14 @@ export async function handlerFinaliserUpload(
       );
     }
 
-    // ② Publier le fichier final (même mécanisme que l'upload unique).
+    // ② Publier le fichier final : Contents API ≤ 60 Mo (PUT base64 rapide
+    // à cette taille), GitHub RELEASES au-delà (upload binaire direct — un
+    // PUT Contents de 100+ Mo en base64 risquerait le timeout serveur).
     const nomFichier = `publication-${kind === "image" ? "cover" : "video"}-${Date.now()}.${ext}`;
-    const resultat = await uploadToGithub(complet, typeMedia(kind), "annonces", nomFichier);
+    const resultat =
+      complet.length > SEUIL_RELEASE_MORCEAUX
+        ? await uploadToGithubRelease(complet, typeMedia(kind), "annonces", nomFichier)
+        : await uploadToGithub(complet, typeMedia(kind), "annonces", nomFichier);
 
     // ③ Nettoyer le dossier temporaire (best-effort, par lots de 10).
     await nettoyerMorceaux(uploadId, nbMorceaux);

@@ -162,11 +162,12 @@ interface ResultatUpload {
  *
  * @returns { url, path, sha, size, storage: "release" }
  */
-async function uploadToGithubRelease(
+export async function uploadToGithubRelease(
   content: Buffer,
   type: MediaType,
   subType: string | null,
   filename: string
+
 ): Promise<ResultatUpload> {
   const config = getConfig();
   if (!config) throw new Error("GITHUB_STORAGE_TOKEN n'est pas configuré.");
