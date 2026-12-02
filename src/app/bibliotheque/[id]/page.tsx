@@ -5,12 +5,18 @@
  *   · toutes les informations professionnelles (couverture, catégorie,
  *     espace du serviteur, auteur, éditeur, ISBN, pages, taille, langue,
  *     année, mots-clés, description) ;
- *   · le lecteur PDF INTÉGRÉ À LA PAGE : un grand cadre (82 % de la
- *     hauteur d'écran) dans lequel on fait défiler et on lit le livre
- *     directement, comme sur une plateforme de lecture en ligne ;
- *   · boutons Télécharger (si l'ouvrage est téléchargeable) et « Ouvrir
- *     dans un nouvel onglet » (repli utile sur mobile, où certains
- *     navigateurs n'affichent pas les PDF dans un cadre intégré).
+ *   · le lecteur PDF INTÉGRÉ À LA PAGE : une feuille A4 PORTRAIT centrée
+ *     dans laquelle on fait défiler et on lit le livre directement ;
+ *   · boutons Télécharger et « Ouvrir dans un nouvel onglet ».
+ *
+ * ⭐ V4.65 — TOUTES les actions fichier passent par la route PROXY
+ * /api/books/<id>/file : l'URL brute raw.githubusercontent.com est servie
+ * avec x-frame-options: deny (cadre du lecteur vide) et en
+ * application/octet-stream (téléchargement sous le nom technique
+ * pdf-1796…pdf). Via le proxy : lecture intégrée toujours fonctionnelle,
+ * téléchargement nommé « Titre du livre.pdf », compteur downloadCount
+ * incrémenté (via ?dl=1) — les statistiques affichent enfin les vrais
+ * téléchargements.
  */
 
 import Image from "next/image";
@@ -227,13 +233,15 @@ export default async function PageLectureOuvrage({
               </p>
             )}
 
-            {/* Actions */}
+            {/* Actions — ⭐ V4.65 : tout passe par le proxy /api/books/<id>/file
+                (l'URL brute est x-frame-options: deny + octet-stream). Le
+                bouton Télécharger (?dl=1) renvoie un « attachment » nommé
+                « Titre du livre.pdf » et incrémente le compteur : navigation
+                inutile, aucun target=_blank (évitons l'onglet éclair). */}
             <div className="flex flex-wrap items-center gap-3 mt-5">
               {livre.fileUrl && livre.isDownloadable !== false && (
                 <a
-                  href={livre.fileUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
+                  href={`/api/books/${livre.id}/file?dl=1`}
                   className="inline-flex items-center gap-2 bg-gradient-to-r from-[#C9A227] to-[#DDBE55] hover:from-[#DDBE55] hover:to-[#E8D48B] text-[#1E0F2B] font-bold text-sm px-4 py-2 rounded-lg shadow-lg shadow-[#C9A227]/25 transition-colors"
                 >
                   <Download className="w-4 h-4" />
@@ -247,7 +255,7 @@ export default async function PageLectureOuvrage({
               )}
               {livre.fileUrl && (
                 <a
-                  href={livre.fileUrl}
+                  href={`/api/books/${livre.id}/file`}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="inline-flex items-center gap-2 text-sm font-semibold text-[#1e0f2b]/60 hover:text-[#a3821c] transition-colors"
@@ -267,7 +275,9 @@ export default async function PageLectureOuvrage({
             Lecture en ligne
           </p>
           {livre.fileUrl ? (
-            <LecteurPdf fileUrl={livre.fileUrl} titre={livre.title} />
+            // ⭐ V4.65 — via le proxy : l'iframe s'affiche toujours
+            // (l'URL brute est bloquée par x-frame-options: deny).
+            <LecteurPdf fileUrl={`/api/books/${livre.id}/file`} titre={livre.title} />
           ) : (
             <div className="bg-white rounded-2xl border border-[#1e0f2b]/10 px-6 py-16 text-center text-sm text-[#1e0f2b]/50">
               Aucun fichier PDF disponible pour cet ouvrage pour

@@ -9,6 +9,7 @@
     "src/app/bibliotheque/page.tsx",
     "src/app/bibliotheque/bibliotheque-client.tsx",
     "src/app/bibliotheque/[id]/page.tsx",
-    "src/app/bibliotheque/[id]/lecteur-pdf.tsx"
+    "src/app/bibliotheque/[id]/lecteur-pdf.tsx",
+    "src/app/api/books/[id]/file/route.ts"
   ]
 }
