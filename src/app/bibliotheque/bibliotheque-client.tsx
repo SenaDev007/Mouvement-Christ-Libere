@@ -26,6 +26,12 @@
  * clic « Lire » ouvre /bibliotheque/[id], une vraie page dédiée avec
  * toutes les informations de l'ouvrage et le PDF lisible/scrollable à
  * l'intérieur de la page.
+ * ⭐ V4.67 — HERO REFAIT SOBRE (retour pasteur) : l'en-tête dégradé
+ * crème/violet avec titre en dégradé doré était jugé brouillon. Nouveau
+ * hero aligné sur le langage visuel du site (galerie, témoignages…) :
+ * fond pourpre profond, kicker discret, titre serif blanc + accent or
+ * souligné, halos discrets, statistiques or, diviseur incliné vers le
+ * contenu ivoire.
  */
 
 import { useState, useMemo, useEffect, useRef } from "react";
@@ -48,6 +54,7 @@ import {
   User,
   Eye,
   Layers,
+  Sparkles,
   BadgeCheck,
 } from "lucide-react";
 // ⭐ V4.44 — photo de profil serviteur (SmartImage : gère les data URLs du
@@ -342,41 +349,6 @@ function Compteur({ valeur, suffixe = "" }: { valeur: number; suffixe?: string }
   return <span ref={ref}>0{suffixe}</span>;
 }
 
-/* ── Orbes ambiants animés derrière l'en-tête ──────────────────────── */
-
-function OrbesAmbiants() {
-  return (
-    <div
-      className="absolute inset-0 overflow-hidden pointer-events-none"
-      aria-hidden="true"
-    >
-      {/* Halo doré au-dessus du titre */}
-      <div
-        className="absolute inset-x-0 top-0 h-[440px]"
-        style={{
-          background:
-            "radial-gradient(ellipse 70% 55% at 50% -10%, rgba(201,162,39,0.16), transparent 70%)",
-        }}
-      />
-      <motion.div
-        className="absolute -top-24 -left-24 w-96 h-96 rounded-full bg-[#8c5fa8]/15 blur-3xl"
-        animate={{ y: [0, 30, 0], x: [0, 20, 0] }}
-        transition={{ duration: 11, repeat: Infinity, ease: "easeInOut" }}
-      />
-      <motion.div
-        className="absolute top-44 -right-32 w-[28rem] h-[28rem] rounded-full bg-[#C9A227]/10 blur-3xl"
-        animate={{ y: [0, -24, 0], x: [0, -16, 0] }}
-        transition={{ duration: 13, repeat: Infinity, ease: "easeInOut", delay: 1 }}
-      />
-      <motion.div
-        className="absolute bottom-44 left-1/4 w-72 h-72 rounded-full bg-[#8c5fa8]/12 blur-3xl"
-        animate={{ y: [0, 18, 0] }}
-        transition={{ duration: 9, repeat: Infinity, ease: "easeInOut", delay: 2 }}
-      />
-    </div>
-  );
-}
-
 /* ── Composant principal ───────────────────────────────────────────── */
 
 export function BibliotequeClient({ books, photos }: Props) {
@@ -485,61 +457,65 @@ export function BibliotequeClient({ books, photos }: Props) {
   return (
     <MotionConfig reducedMotion="user">
       <div
-        className="relative min-h-screen bg-gradient-to-b from-[#faf6ef] via-[#f3ecf8] to-[#faf6ef] text-[#1e0f2b]"
+        className="relative min-h-screen bg-cream text-[#1e0f2b]"
         onClick={surClicFond}
       >
-        <div className="relative max-w-7xl mx-auto px-4 py-12 md:py-20">
-          <OrbesAmbiants />
+        {/* ── ⭐ V4.67 — Hero sobre et élégant : même langage visuel que les
+            autres pages du site (fond pourpre profond, accents or, halos
+            discrets, diviseur incliné) — fini le dégradé crème/violet et
+            le titre en dégradé jugés brouillons. ── */}
+        <section className="relative overflow-hidden bg-primary-deep text-white">
+          {/* Décors discrets : halos flottants or/violet + grain */}
+          <div className="absolute inset-0 z-0" aria-hidden="true">
+            <div className="absolute -top-40 -right-20 w-96 h-96 bg-[#C9A227]/10 rounded-full blur-[100px] animate-float" />
+            <div
+              className="absolute -bottom-24 -left-24 w-[26rem] h-[26rem] bg-[#8C5FA8]/15 rounded-full blur-[120px] animate-float"
+              style={{ animationDelay: "1.5s" }}
+            />
+            <div className="absolute inset-0 bg-grain-dark opacity-40" />
+          </div>
 
-          {/* ── En-tête animé ── */}
           <motion.header
             variants={vHero}
             initial="hidden"
             animate="visible"
-            className="relative text-center mb-12 md:mb-16"
+            className="relative z-10 max-w-5xl mx-auto px-4 pt-28 pb-20 md:pt-32 md:pb-24 text-center"
           >
-            <motion.div variants={vHeroItem} className="mb-5 inline-block">
-              <motion.div
-                className="relative w-20 h-20 mx-auto flex items-center justify-center rounded-full bg-[#C9A227]/10 border border-[#c9a227]/50"
-                initial={{ scale: 0, rotate: -12 }}
-                animate={{ scale: 1, rotate: 0 }}
-                transition={{ type: "spring", stiffness: 220, damping: 16 }}
-              >
-                {/* Anneaux pulsants autour de l'icône */}
-                <motion.span
-                  className="absolute inset-0 rounded-full border border-[#c9a227]/60"
-                  animate={{ scale: [1, 1.35], opacity: [0.6, 0] }}
-                  transition={{ duration: 2.4, repeat: Infinity, ease: "easeOut" }}
-                />
-                <motion.span
-                  className="absolute inset-0 rounded-full border border-[#c9a227]/50"
-                  animate={{ scale: [1, 1.35], opacity: [0.6, 0] }}
-                  transition={{ duration: 2.4, repeat: Infinity, ease: "easeOut", delay: 1.2 }}
-                />
-                <BookOpen className="w-9 h-9 text-[#a3821c]" />
-              </motion.div>
+            {/* Kicker discret (style commun des pages du site) */}
+            <motion.div
+              variants={vHeroItem}
+              className="mb-7 inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-white/5 border border-[#C9A227]/40 text-[#DDBE55] font-sans font-bold text-xs uppercase tracking-wider"
+            >
+              <Sparkles className="w-4 h-4 text-[#C9A227] shrink-0" />
+              Les écrits du ministère
             </motion.div>
 
             <motion.h1
               variants={vHeroItem}
-              className="font-serif text-4xl md:text-6xl font-bold mb-3 bg-gradient-to-r from-[#C9A227] via-[#E8D48B] to-[#C9A227] bg-clip-text text-transparent"
+              className="font-serif text-4xl md:text-5xl lg:text-6xl font-extrabold tracking-tight leading-[1.15] mb-6"
             >
-              Bibliothèque
+              Bibliothèque{" "}
+              <span className="relative inline-block text-[#C9A227]">
+                du ministère
+                <motion.span
+                  animate={{
+                    scaleX: [0, 1, 1, 0],
+                    transformOrigin: ["0% 50%", "0% 50%", "100% 50%", "100% 50%"],
+                  }}
+                  transition={{
+                    duration: 3,
+                    repeat: Infinity,
+                    times: [0, 0.15, 0.85, 1],
+                    ease: "easeInOut",
+                  }}
+                  className="absolute bottom-1 left-0 w-full h-[4px] bg-[#C9A227] rounded-full"
+                />
+              </span>
             </motion.h1>
-
-            {/* Trait doré qui se dessine sous le titre */}
-            <motion.div variants={vHeroItem}>
-              <motion.div
-                className="w-40 h-0.5 mx-auto mb-5 rounded-full bg-gradient-to-r from-transparent via-[#C9A227] to-transparent origin-center"
-                initial={{ scaleX: 0 }}
-                animate={{ scaleX: 1 }}
-                transition={{ duration: 0.9, delay: 0.5, ease: "easeOut" }}
-              />
-            </motion.div>
 
             <motion.p
               variants={vHeroItem}
-              className="text-[#1e0f2b]/60 max-w-2xl mx-auto text-base md:text-lg"
+              className="text-base md:text-lg text-gray-200 font-sans leading-relaxed max-w-2xl mx-auto mb-10"
             >
               Tous les ouvrages du ministère réunis, comme dans une
               bibliothèque réelle — cliquez sur un serviteur pour n&apos;ouvrir
@@ -549,7 +525,7 @@ export function BibliotequeClient({ books, photos }: Props) {
             {/* Statistiques avec compteurs — calculées sur l'espace actif */}
             <motion.div
               variants={vHeroItem}
-              className="mt-8 flex flex-wrap items-center justify-center gap-x-10 gap-y-4"
+              className="flex flex-wrap items-center justify-center gap-x-10 gap-y-4"
             >
               {[
                 { valeur: livresEspace.length, label: "ouvrages", icone: BookOpen },
@@ -557,11 +533,11 @@ export function BibliotequeClient({ books, photos }: Props) {
                 { valeur: nbTelechargements, label: "téléchargements", icone: Download },
               ].map(({ valeur, label, icone: Icone }) => (
                 <div key={label} className="flex items-center gap-2.5">
-                  <Icone className="w-4 h-4 text-[#a3821c]/70" />
-                  <span className="font-serif text-2xl md:text-3xl font-bold text-[#a3821c]">
+                  <Icone className="w-4 h-4 text-[#C9A227]/70" />
+                  <span className="font-serif text-2xl md:text-3xl font-bold text-[#DDBE55]">
                     <Compteur valeur={valeur} />
                   </span>
-                  <span className="text-xs uppercase tracking-wider text-[#1e0f2b]/40">
+                  <span className="text-xs uppercase tracking-wider text-gray-300/80">
                     {label}
                   </span>
                 </div>
@@ -569,6 +545,14 @@ export function BibliotequeClient({ books, photos }: Props) {
             </motion.div>
           </motion.header>
 
+          {/* Diviseur incliné vers le contenu ivoire (signature du site) */}
+          <div
+            className="absolute bottom-0 left-0 right-0 h-8 bg-cream z-10"
+            style={{ clipPath: "polygon(0 100%, 100% 100%, 100% 0)" }}
+          />
+        </section>
+
+        <div className="relative max-w-7xl mx-auto px-4 py-12 md:py-16">
           {/* ── ⭐ V4.42 Sélecteur d'espace : scission stricte par serviteur ── */}
           <motion.section
             initial={{ opacity: 0, y: 18 }}
