@@ -55,6 +55,7 @@ import {
   Link2,
 } from "lucide-react";
 import { ANNONCE_CATEGORIES } from "@/lib/staff-space/constants";
+import { envoyerMediaFichier } from "@/lib/staff-space/upload-chunks-client";
 import { Pagination } from "@/components/staff-space/pagination";
 
 interface Annonce {
@@ -136,10 +137,13 @@ function tailleLisible(octets: number): string {
 
 /* ═══════════════════════════════════════════════════════════════════════
    ⭐ V4.53 — CHAMP MÉDIA : upload d'image de couverture ou de VIDÉO vers
-   le stockage GitHub via {apiBase}/upload (multipart, même pattern que
-   l'enregistrement des directs V4.52). Barre de progression réelle (XHR),
-   aperçu, retrait du média. L'URL obtenue est enregistrée AVEC la
-   publication (POST/PATCH) — rien n'est écrit en base par l'upload seul.
+   le stockage GitHub. Barre de progression réelle, aperçu, retrait du
+   média. L'URL obtenue est enregistrée AVEC la publication (POST/PATCH) —
+   rien n'est écrit en base par l'upload seul.
+   ⭐ V4.59 — l'envoi passe par upload-chunks-client : ≤ 3,5 Mo en un seul
+   POST, au-delà en MORCEAUX de 3 Mo (init → chunks → finish) — Vercel
+   plafonne chaque requête à 4,5 Mo et l'envoi unique faisait échouer toute
+   vidéo (« Réponse illisible du serveur »). Erreurs explicites.
    ═══════════════════════════════════════════════════════════════════════ */
 
 function ChampMedia({
@@ -170,35 +174,23 @@ function ChampMedia({
     setNomFichier(fichier.name);
     setEnCours(true);
     setProgression(0);
-    const fd = new FormData();
-    fd.append("kind", kind);
-    fd.append("file", fichier);
-    const xhr = new XMLHttpRequest();
-    xhr.open("POST", `${apiBase}/upload`);
-    xhr.upload.onprogress = (e) => {
-      if (e.lengthComputable) {
-        setProgression(Math.min(99, Math.round((e.loaded / e.total) * 100)));
-      }
-    };
-    xhr.onload = () => {
-      setEnCours(false);
-      try {
-        const data = JSON.parse(xhr.responseText || "{}");
-        if (xhr.status >= 200 && xhr.status < 300 && data.url) {
-          setProgression(100);
-          onChange(data.url);
-        } else {
-          setErreurLocale(data.error || "L'envoi a échoué — réessayez.");
-        }
-      } catch {
-        setErreurLocale("Réponse illisible du serveur — réessayez.");
-      }
-    };
-    xhr.onerror = () => {
-      setEnCours(false);
-      setErreurLocale("Connexion impossible au serveur — vérifiez le réseau.");
-    };
-    xhr.send(fd);
+    /* ⭐ V4.59 — envoi AUTO : ≤ 3,5 Mo → un seul POST ; au-delà → morceaux
+       de 3 Mo (contourne le plafond de 4,5 Mo par requête de Vercel qui
+       faisait échouer toute vidéo avec « Réponse illisible du serveur »).
+       Les erreurs sont désormais explicites (cause + code HTTP). */
+    envoyerMediaFichier({ apiBase, fichier, kind, onProgress: setProgression })
+      .then((resultat) => {
+        setProgression(100);
+        onChange(resultat.url);
+      })
+      .catch((error: unknown) => {
+        setErreurLocale(
+          error instanceof Error && error.message
+            ? error.message
+            : "L'envoi a échoué — réessayez."
+        );
+      })
+      .finally(() => setEnCours(false));
   };
 
   return (
