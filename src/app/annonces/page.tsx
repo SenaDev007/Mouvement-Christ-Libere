@@ -12,7 +12,6 @@ import {
   Video as VideoIcon,
   Star,
 } from "lucide-react";
-import { PageHero } from "@/components/site/page-hero";
 import { ensureStaffSpaces } from "@/lib/ensure-schema";
 import {
   publierAnnoncesEchues,
@@ -37,6 +36,13 @@ import { TexteRichePublic } from "@/components/annonces/texte-riche";
  *     auteur affiché, mise en avant « À la une » ;
  *   · même source que le défilement Hero de la landing et l'API
  *     /api/publications (le mobile lit la même source).
+ *
+ * ⭐ V4.63 — SANS HÉROS : les publications s'affichent directement dès le
+ * haut de page (section héros supprimée, directive du pasteur).
+ * VIDÉO TOUJOURS VISIBLE : le lecteur est affiché en permanence à droite
+ * de la publication (colonne de droite sur écran large, sous le texte sur
+ * mobile) — plus de bouton « Regarder la vidéo » : on voit d'emblée qu'une
+ * vidéo accompagne l'annonce ou l'actualité.
  */
 
 export const dynamic = "force-dynamic";
@@ -121,15 +127,9 @@ export default async function AnnoncesPage({
 
   return (
     <div>
-      <PageHero
-        kicker="Secrétariat du mouvement"
-        title="Annonces"
-        titleAccent="& Actualités"
-        subtitle="Communiqués officiels, lives programmés, événements et actualités du ministère — la voix publique du Mouvement Christ Libère, tenue par le secrétariat. Chaque publication défile également dans le Hero de la page d'accueil."
-        imageSrc="/pam-kongo-hero.webp"
-      />
-
-      <section className="py-12 md:py-16 bg-[#FAF6EF]">
+      {/* ⭐ V4.63 — section héros SUPPRIMÉE : les annonces et actualités
+          s'affichent directement dès le haut de page. */}
+      <section className="pt-14 pb-12 md:pt-20 md:pb-16 bg-[#FAF6EF]">
         <div className="container mx-auto max-w-4xl px-4">
           {/* ⭐ V4.53 — Onglets Tout / Annonces / Actualités */}
           <div className="flex flex-wrap gap-2 mb-4 justify-center">
@@ -270,51 +270,67 @@ export default async function AnnoncesPage({
                           </span>
                         </div>
 
-                        {/* Chapeau */}
-                        {a.lead && (
-                          <p className="font-serif italic font-semibold text-[#A3821C] mb-2 leading-relaxed">
-                            {a.lead}
-                          </p>
-                        )}
-                        <h2 className="font-serif text-xl font-semibold text-[#1E0F2B] mb-3">
-                          {a.title}
-                        </h2>
-                        {/* ⭐ V4.61 — rendu riche : gras, italique, souligné,
-                            puces, titres… mis en forme dans le back-office se
-                            voient ici (HTML sanitisé ; textes historiques en
-                            texte brut affichés comme avant) */}
-                        <TexteRichePublic
-                          html={a.content}
-                          className="text-sm text-[#1E0F2B]/80 leading-relaxed"
-                        />
+                        {/* ⭐ V4.63 — grille texte | vidéo : le lecteur est
+                            VISIBLE EN PERMANENCE à droite de la publication
+                            (colonne droite sur écran large, sous le texte sur
+                            mobile). preload=metadata → la première image de
+                            la vidéo s'affiche d'emblée : on sait qu'une
+                            vidéo accompagne l'annonce sans cliquer. */}
+                        <div
+                          className={
+                            a.videoUrl
+                              ? "md:grid md:grid-cols-[minmax(0,1fr)_280px] md:gap-5 md:items-start lg:grid-cols-[minmax(0,1fr)_340px]"
+                              : ""
+                          }
+                        >
+                          <div>
+                            {/* Chapeau */}
+                            {a.lead && (
+                              <p className="font-serif italic font-semibold text-[#A3821C] mb-2 leading-relaxed">
+                                {a.lead}
+                              </p>
+                            )}
+                            <h2 className="font-serif text-xl font-semibold text-[#1E0F2B] mb-3">
+                              {a.title}
+                            </h2>
+                            {/* ⭐ V4.61 — rendu riche : gras, italique,
+                                souligné, puces, titres… mis en forme dans le
+                                back-office se voient ici (HTML sanitisé ;
+                                textes historiques en texte brut affichés
+                                comme avant) */}
+                            <TexteRichePublic
+                              html={a.content}
+                              className="text-sm text-[#1E0F2B]/80 leading-relaxed"
+                            />
 
-                        {/* Vidéo jointe — repliée par défaut (lecture à la demande) */}
-                        {a.videoUrl && (
-                          <details className="mt-4 rounded-xl border border-[#5B7052]/30 bg-[#5B7052]/5 overflow-hidden">
-                            <summary className="cursor-pointer select-none px-4 py-3 text-xs font-bold text-[#3F5039] flex items-center gap-2">
-                              <VideoIcon className="w-4 h-4" />
-                              Regarder la vidéo de cette publication
-                            </summary>
-                            <div className="px-4 pb-4">
-                              <video
-                                src={a.videoUrl}
-                                controls
-                                preload="none"
-                                poster={a.imageUrl || undefined}
-                                className="w-full rounded-lg bg-black"
-                              />
-                            </div>
-                          </details>
-                        )}
+                            {a.authorName && (
+                              <p className="text-xs text-[#8A8378] mt-4 pt-3 border-t border-[#8A8378]/10">
+                                Publié par{" "}
+                                <span className="font-semibold text-[#1E0F2B]/70">
+                                  {a.authorName}
+                                </span>
+                              </p>
+                            )}
+                          </div>
 
-                        {a.authorName && (
-                          <p className="text-xs text-[#8A8378] mt-4 pt-3 border-t border-[#8A8378]/10">
-                            Publié par{" "}
-                            <span className="font-semibold text-[#1E0F2B]/70">
-                              {a.authorName}
-                            </span>
-                          </p>
-                        )}
+                          {a.videoUrl && (
+                            <aside className="mt-4 md:mt-0">
+                              <div className="rounded-xl border border-[#5B7052]/30 bg-[#5B7052]/5 p-2.5">
+                                <p className="flex items-center gap-1.5 text-[10px] font-bold text-[#3F5039] mb-2">
+                                  <VideoIcon className="w-3.5 h-3.5" />
+                                  Vidéo de cette publication
+                                </p>
+                                <video
+                                  src={a.videoUrl}
+                                  controls
+                                  preload="metadata"
+                                  poster={a.imageUrl || undefined}
+                                  className="w-full max-h-[420px] rounded-lg bg-black object-contain"
+                                />
+                              </div>
+                            </aside>
+                          )}
+                        </div>
                       </div>
                     </article>
                   );
