@@ -28,6 +28,19 @@
  *  · édition / suppression.
  *
  * Données : {apiBase} = /secretariat/api/annonces ou /admin/api/annonces.
+ *
+ * ⭐ V4.62 — FIN DÉFINITIVE de la « publication automatique » (signalement
+ * du pasteur : « ça crée la publication tout seul, sans que je clique ») :
+ *   · le bouton d'action QUITTE le pied du modal — il ne remplace plus
+ *     « Suivant » à la même position (un clic réflexe postérieur à la
+ *     fenêtre de garde de 900 ms tombait dessus et publiait) — il
+ *     s'installe dans le CORPS de l'étape « Publication », sous le
+ *     récapitulatif, où un clic involontaire ne peut pas l'atteindre ;
+ *   · `enregistrer` est sous TRIPLE GARDE : étape imposée (= Publication),
+ *     garde temporelle par RÉFÉRENCE 1,2 s (synchronique, insensible aux
+ *     closures React), navigation interdite pendant l'envoi d'un média ;
+ *   · la touche Entrée dans un champ des étapes 1-2 ne publie plus ;
+ *   · un envoi terminé après démontage ne corrompt plus le formulaire.
  */
 
 import { useCallback, useEffect, useState, useRef } from "react";
@@ -157,6 +170,7 @@ function ChampMedia({
   label,
   aide,
   accept,
+  surEnvoiChange,
 }: {
   kind: "image" | "video";
   valeur: string;
@@ -165,6 +179,9 @@ function ChampMedia({
   label: string;
   aide: string;
   accept: string;
+  /** ⭐ V4.62 — remonte l'état d'envoi au parent (navigation verrouillée
+      pendant l'upload, fermeture prévenue). */
+  surEnvoiChange?: (enCours: boolean) => void;
 }) {
   const [enCours, setEnCours] = useState(false);
   const [progression, setProgression] = useState(0);
@@ -172,6 +189,16 @@ function ChampMedia({
   const [erreurLocale, setErreurLocale] = useState("");
   const [nomFichier, setNomFichier] = useState("");
   const refFichier = useRef<HTMLInputElement>(null);
+  // ⭐ V4.62 — un envoi qui se termine APRÈS démontage ne doit plus
+  // toucher au formulaire (closure périmée).
+  const refMonte = useRef(true);
+  useEffect(() => () => {
+    refMonte.current = false;
+  }, []);
+  // ⭐ V4.62 — remontée de l'état d'envoi vers le parent.
+  useEffect(() => {
+    surEnvoiChange?.(enCours);
+  }, [enCours, surEnvoiChange]);
 
   const envoyer = (fichier: File) => {
     setErreurLocale("");
@@ -194,7 +221,8 @@ function ChampMedia({
     })
       .then((resultat) => {
         setProgression(100);
-        onChange(resultat.url);
+        // ⭐ V4.62 — composant démonté (fenêtre fermée) : on n'écrit plus.
+        if (refMonte.current) onChange(resultat.url);
       })
       .catch((error: unknown) => {
         setErreurLocale(
@@ -331,15 +359,45 @@ export function AnnoncesView({ apiBase, sousTitre }: AnnoncesViewProps) {
   // 3 = Publication. Le corps du modal scrolle et REMONTE EN HAUT à
   // chaque étape ; disposition 2 colonnes (paysage).
   const [etape, setEtape] = useState(0);
-  // ⭐ V4.61 — GARDE ANTI DOUBLE-CLIC : après un changement d'étape, le
-  // bouton « Suivant » est remplacé à la MÊME POSITION par « Créer la
-  // publication » (type="submit") — un second clic réflexe (double-clic,
-  // clic d'impatience pendant l'upload) tombait dessus et SOUMETTAIT le
-  // formulaire sans validation volontaire (sauvegarde + fermeture inopinée
-  // signalées par le pasteur). On bloque la soumission 900 ms après chaque
-  // changement d'étape ou d'ouverture de l'éditeur.
+  // ⭐ V4.62 — GARDE TRIPLE contre la publication automatique : la garde
+  // V4.61 (état React, 900 ms) ne couvrait que les clics DANS la fenêtre —
+  // un clic réflexe postérieur (double-clic espacé, re-rendu lourd de
+  // l'étape, mobile) tombait sur « Créer la publication » rendu à la place
+  // de « Suivant » et publiait. Le bouton quitte le pied (cf. étape 3) et :
+  //   1. `enregistrer` n'agit QUE depuis l'étape Publication ;
+  //   2. la fenêtre de garde est lue depuis une RÉFÉRENCE (synchronique,
+  //      insensible aux closures React périmées) — 1,2 s ;
+  //   3. la navigation entre étapes est interdite pendant l'envoi d'un média.
   const [soumissionBloquee, setSoumissionBloquee] = useState(false);
+  const gardeJusqua = useRef(0);
+  const refMinuterieGarde = useRef<number | null>(null);
+  // ⭐ V4.62 — suivi des envois de médias (photo/vidéo) en cours.
+  const [envoisEnCours, setEnvoisEnCours] = useState({ image: false, video: false });
+  const mediaEnEnvoi = envoisEnCours.image || envoisEnCours.video;
   const refCorps = useRef<HTMLDivElement>(null);
+
+  /** ⭐ V4.62 — arme la fenêtre de garde : la RÉFÉRENCE fait foi (lecture
+      synchronique dans `enregistrer`), l'état ne sert qu'au rendu
+      (bouton grisé pendant la fenêtre). */
+  const armerGarde = useCallback(() => {
+    gardeJusqua.current = Date.now() + 1200;
+    setSoumissionBloquee(true);
+    if (refMinuterieGarde.current !== null)
+      window.clearTimeout(refMinuterieGarde.current);
+    refMinuterieGarde.current = window.setTimeout(() => {
+      gardeJusqua.current = 0;
+      setSoumissionBloquee(false);
+      refMinuterieGarde.current = null;
+    }, 1200);
+  }, []);
+
+  /** ⭐ V4.62 — remontée d'état depuis ChampMedia (callbacks stables). */
+  const surEnvoiImage = useCallback((b: boolean) => {
+    setEnvoisEnCours((e) => (e.image === b ? e : { ...e, image: b }));
+  }, []);
+  const surEnvoiVideo = useCallback((b: boolean) => {
+    setEnvoisEnCours((e) => (e.video === b ? e : { ...e, video: b }));
+  }, []);
 
   useEffect(() => {
     // Chaque changement d'étape remonte le formulaire en haut —
@@ -347,14 +405,18 @@ export function AnnoncesView({ apiBase, sousTitre }: AnnoncesViewProps) {
     if (refCorps.current) refCorps.current.scrollTo({ top: 0 });
   }, [etape, editeurOuvert]);
 
-  // ⭐ V4.61 — fenêtre de garde : soumission impossible pendant 900 ms
-  // après chaque arrivée sur une étape (et à l'ouverture de l'éditeur).
+  // ⭐ V4.62 — fenêtre de garde armée à chaque arrivée sur une étape
+  // (et à l'ouverture de l'éditeur) : soumission impossible pendant 1,2 s.
   useEffect(() => {
     if (!editeurOuvert) return;
-    setSoumissionBloquee(true);
-    const minuterie = window.setTimeout(() => setSoumissionBloquee(false), 900);
-    return () => window.clearTimeout(minuterie);
-  }, [etape, editeurOuvert]);
+    armerGarde();
+    return () => {
+      if (refMinuterieGarde.current !== null) {
+        window.clearTimeout(refMinuterieGarde.current);
+        refMinuterieGarde.current = null;
+      }
+    };
+  }, [etape, editeurOuvert, armerGarde]);
 
   const charger = useCallback(async () => {
     setChargement(true);
@@ -387,6 +449,7 @@ export function AnnoncesView({ apiBase, sousTitre }: AnnoncesViewProps) {
     setEditionId(null);
     setForm({ ...FORM_VIDE, type });
     setErreurForm("");
+    setEnvoisEnCours({ image: false, video: false });
     setEtape(0);
     setEditeurOuvert(true);
   };
@@ -408,6 +471,7 @@ export function AnnoncesView({ apiBase, sousTitre }: AnnoncesViewProps) {
       relayYeshua: false,
     });
     setErreurForm("");
+    setEnvoisEnCours({ image: false, video: false });
     // ⭐ V4.56 — en édition, le type est déjà défini : on commence à
     // l'étape Identification (l'étape Type apparaît cochée).
     setEtape(1);
@@ -427,21 +491,53 @@ export function AnnoncesView({ apiBase, sousTitre }: AnnoncesViewProps) {
     return "";
   };
 
+  /** ⭐ V4.62 — changement d'étape centralisé : interdit pendant l'envoi
+      d'un média — quitter l'étape Rédaction démontait ChampMedia et
+      interrompait l'upload en cours (la fin d'envoi, sur un composant
+      démonté, corrompait aussi le formulaire via une closure périmée). */
+  const changerEtape = (n: number) => {
+    if (mediaEnEnvoi && etape === 2 && n !== 2) {
+      setErreurForm(
+        "Attendez la fin de l'envoi du média (photo/vidéo) avant de changer d'étape."
+      );
+      return;
+    }
+    setErreurForm("");
+    setEtape(Math.max(0, Math.min(3, n)));
+  };
+
   const allerEtapeSuivante = () => {
     const erreurEtape = validerEtape(etape);
     if (erreurEtape) {
       setErreurForm(erreurEtape);
       return;
     }
-    setErreurForm("");
-    setEtape(Math.min(3, etape + 1));
+    changerEtape(etape + 1);
+  };
+
+  /** ⭐ V4.62 — fermeture explicite : prévenue si un média part. */
+  const fermerEditeur = () => {
+    if (
+      mediaEnEnvoi &&
+      !confirm(
+        "Un média est en cours d'envoi — fermer maintenant l'interrompra (il faudra le renvoyer). Fermer quand même ?"
+      )
+    )
+      return;
+    setEditeurOuvert(false);
   };
 
   const enregistrer = async (e: React.FormEvent) => {
     e.preventDefault();
-    // ⭐ V4.61 — garde anti double-clic (cf. soumissionBloquee) : un clic
-    // tombé sur le bouton submit dans la fenêtre de garde est ignoré.
-    if (soumissionBloquee) return;
+    // ⭐ V4.62 — TRIPLE GARDE contre toute publication non voulue :
+    //   · une soumission venue d'une autre étape (touche Entrée dans un
+    //     champ, événement fantôme) est ignorée — seule l'étape
+    //     « Publication » peut enregistrer ;
+    //   · la fenêtre de garde est lue depuis la RÉFÉRENCE (synchronique,
+    //     insensible aux closures React périmées) : toute soumission dans
+    //     les 1,2 s suivant un changement d'étape est ignorée.
+    if (etape !== 3) return;
+    if (Date.now() < gardeJusqua.current) return;
     for (const n of [0, 1, 2]) {
       const erreurEtape = validerEtape(n);
       if (erreurEtape) {
@@ -834,7 +930,7 @@ export function AnnoncesView({ apiBase, sousTitre }: AnnoncesViewProps) {
               </div>
               <button
                 type="button"
-                onClick={() => setEditeurOuvert(false)}
+                onClick={fermerEditeur}
                 className="w-8 h-8 flex items-center justify-center rounded-lg text-[#8a8378] hover:bg-[#C9A227]/10 shrink-0"
                 aria-label="Fermer"
               >
@@ -860,7 +956,7 @@ export function AnnoncesView({ apiBase, sousTitre }: AnnoncesViewProps) {
                         type="button"
                         onClick={() => {
                           if (editionId && e.n === 0) return; // type figé en édition
-                          setEtape(e.n);
+                          changerEtape(e.n);
                         }}
                         className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-bold transition-colors ${
                           active
@@ -1092,6 +1188,7 @@ export function AnnoncesView({ apiBase, sousTitre }: AnnoncesViewProps) {
                     <ChampMedia
                       kind="image"
                       apiBase={apiBase}
+                      surEnvoiChange={surEnvoiImage}
                       label={
                         form.type === "actualite"
                           ? "Photo (compte rendu)"
@@ -1100,11 +1197,14 @@ export function AnnoncesView({ apiBase, sousTitre }: AnnoncesViewProps) {
                       aide="Affichée dans le Hero, la page publique et le registre — 15 Mo max."
                       accept="image/jpeg,image/png,image/webp,image/gif"
                       valeur={form.imageUrl}
-                      onChange={(url) => setForm({ ...form, imageUrl: url })}
+                      onChange={(url) =>
+                        setForm((f) => ({ ...f, imageUrl: url }))
+                      }
                     />
                     <ChampMedia
                       kind="video"
                       apiBase={apiBase}
+                      surEnvoiChange={surEnvoiVideo}
                       label={
                         form.type === "actualite"
                           ? "Reportage vidéo (facultatif)"
@@ -1113,7 +1213,9 @@ export function AnnoncesView({ apiBase, sousTitre }: AnnoncesViewProps) {
                       aide="MP4/WebM/MOV — jusqu'à 2 Go (stockage GitHub)."
                       accept="video/mp4,video/webm,video/quicktime,video/x-m4v,video/x-matroska"
                       valeur={form.videoUrl}
-                      onChange={(url) => setForm({ ...form, videoUrl: url })}
+                      onChange={(url) =>
+                        setForm((f) => ({ ...f, videoUrl: url }))
+                      }
                     />
                   </div>
                 </div>
@@ -1231,6 +1333,32 @@ export function AnnoncesView({ apiBase, sousTitre }: AnnoncesViewProps) {
                       </div>
                     )}
                   </div>
+                  {/* ⭐ V4.62 — ACTION FINALE dans le corps de l'étape :
+                      le bouton ne remplace plus « Suivant » à la même
+                      position du pied — un clic réflexe ne peut plus
+                      déclencher la publication par mégarde. Il se lit
+                      APRÈS le récapitulatif, comme une signature. */}
+                  <div className="pt-2 space-y-1.5">
+                    <button
+                      type="submit"
+                      disabled={enregistrement || soumissionBloquee}
+                      className="w-full inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-[#C9A227] text-white text-sm font-bold shadow-md hover:bg-[#a3821c] transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                    >
+                      {enregistrement ? (
+                        <Loader2 className="w-4 h-4 animate-spin" />
+                      ) : (
+                        <Check className="w-4 h-4" />
+                      )}
+                      {editionId
+                        ? "Enregistrer les modifications"
+                        : "Créer la publication"}
+                    </button>
+                    <p className="text-[10px] text-[#8a8378] text-center leading-snug">
+                      {soumissionBloquee
+                        ? "Un instant — la validation s'active dans une seconde."
+                        : "La publication ne se fait QUE par ce bouton — jamais automatiquement."}
+                    </p>
+                  </div>
                 </div>
               )}
 
@@ -1247,10 +1375,7 @@ export function AnnoncesView({ apiBase, sousTitre }: AnnoncesViewProps) {
               {etape > (editionId ? 1 : 0) ? (
                 <button
                   type="button"
-                  onClick={() => {
-                    setErreurForm("");
-                    setEtape(etape - 1);
-                  }}
+                  onClick={() => changerEtape(etape - 1)}
                   className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm text-[#8a8378] hover:text-[#1e0f2b] hover:bg-[#C9A227]/10 transition-colors"
                 >
                   ← Retour
@@ -1262,7 +1387,7 @@ export function AnnoncesView({ apiBase, sousTitre }: AnnoncesViewProps) {
               <div className="flex items-center gap-2">
                 <button
                   type="button"
-                  onClick={() => setEditeurOuvert(false)}
+                  onClick={fermerEditeur}
                   className="px-4 py-2 rounded-lg text-sm text-[#8a8378] hover:text-[#1e0f2b]"
                 >
                   Annuler
@@ -1276,14 +1401,14 @@ export function AnnoncesView({ apiBase, sousTitre }: AnnoncesViewProps) {
                     Suivant →
                   </button>
                 ) : (
-                  <button
-                    type="submit"
-                    disabled={enregistrement || soumissionBloquee}
-                    className="inline-flex items-center gap-2 px-5 py-2 rounded-lg bg-white text-[#1e0f2b] text-sm font-semibold hover:bg-[#4E2268] hover:text-white transition-colors disabled:opacity-50"
-                  >
-                    {enregistrement && <Loader2 className="w-4 h-4 animate-spin" />}
-                    {editionId ? "Enregistrer" : "Créer la publication"}
-                  </button>
+                  /* ⭐ V4.62 — PLUS AUCUN bouton ici : la position où
+                     « Suivant » était reste vide à l'étape Publication —
+                     un clic réflexe ne peut plus tomber sur le bouton de
+                     publication (déplacé dans le récapitulatif). */
+                  <p className="text-[10px] text-[#8a8378] max-w-[210px] text-right leading-snug">
+                    Aucune publication automatique — le bouton de validation
+                    se trouve dans le récapitulatif ci-dessus.
+                  </p>
                 )}
               </div>
             </div>
