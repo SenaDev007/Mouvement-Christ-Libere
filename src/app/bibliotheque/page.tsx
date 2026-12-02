@@ -13,6 +13,10 @@
  * serviteurs, lues depuis la base (même source unique que la landing :
  * module serviteur → Servant.portraitUrl, repli bioPhoto du hero, puis
  * fichiers historiques — cf. servant-photos.ts, V3.77).
+ *
+ * ⭐ V4.64 — VRAIE PAGE DE LECTURE : le clic sur un ouvrage n'ouvre plus
+ * un modal mais la page dédiée /bibliotheque/[id] — toutes les
+ * informations du livre et le PDF lisible/scrollable dans la page.
  */
 
 import { db } from "@/lib/db";

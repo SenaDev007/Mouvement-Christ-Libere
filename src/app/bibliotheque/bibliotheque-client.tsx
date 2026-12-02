@@ -22,10 +22,15 @@
  *   ⑤ plaques d'espace redessinées (médaillon photo à double anneau,
  *      rôle en petites capitales, pilule compteur, coche d'espace actif,
  *      barre d'accent) — fini le fond gris « dans l'espace » qui se voyait.
+ * ⭐ V4.64 — VRAIE PAGE DE LECTURE (retour pasteur) : fini le modal — le
+ * clic « Lire » ouvre /bibliotheque/[id], une vraie page dédiée avec
+ * toutes les informations de l'ouvrage et le PDF lisible/scrollable à
+ * l'intérieur de la page.
  */
 
 import { useState, useMemo, useEffect, useRef } from "react";
 import Image from "next/image";
+import { useRouter } from "next/navigation";
 import {
   motion,
   AnimatePresence,
@@ -43,13 +48,7 @@ import {
   User,
   Eye,
   Layers,
-  FileText,
-  Calendar,
-  Languages,
-  Building2,
-  Hash,
   BadgeCheck,
-  type LucideIcon,
 } from "lucide-react";
 // ⭐ V4.44 — photo de profil serviteur (SmartImage : gère les data URLs du
 // back-office, que next/image ne sait pas optimiser).
@@ -97,16 +96,6 @@ const CATEGORY_COLORS: Record<string, string> = {
   Jeunesse: "from-pink-600 to-fuchsia-800",
   Autres: "from-gray-600 to-slate-800",
 };
-
-/** ⭐ V4.40 — Taille lisible en français (ex. « 2,4 Mo »). */
-function formatTaille(octets: number | null | undefined): string {
-  if (octets == null || octets <= 0) return "";
-  if (octets < 1024) return `${octets} o`;
-  const ko = octets / 1024;
-  if (ko < 1024) return `${ko.toFixed(ko < 10 ? 1 : 0).replace(".", ",")} Ko`;
-  const mo = ko / 1024;
-  return `${mo.toFixed(mo < 10 ? 1 : 0).replace(".", ",")} Mo`;
-}
 
 /* ── ⭐ V4.42 — Espaces distincts (scission stricte par serviteur) ──── */
 
@@ -398,8 +387,9 @@ export function BibliotequeClient({ books, photos }: Props) {
   const [espaceActif, setEspaceActif] = useState<EspaceCode | null>(null);
   const [categorieSelectionnee, setCategorieSelectionnee] = useState<string | null>(null);
   const [recherche, setRecherche] = useState("");
-  const [livreOuvert, setLivreOuvert] = useState<BookLite | null>(null);
-  const [lecteurCharge, setLecteurCharge] = useState(false);
+  // ⭐ V4.64 — plus de modal : chaque ouvrage s'ouvre dans sa VRAIE page
+  // /bibliotheque/[id] (informations complètes + PDF lisible dans la page).
+  const router = useRouter();
 
   // ⭐ V4.44 — ouvrages affichés : tous (vue par défaut), ou uniquement ceux
   // de l'espace actif — comme dans une vraie bibliothèque : on voit l'ensemble
@@ -482,30 +472,10 @@ export function BibliotequeClient({ books, photos }: Props) {
    * directement sur le fond réinitialisent.
    */
   const surClicFond = (e: React.MouseEvent) => {
-    if (livreOuvert) return;
     const cible = e.target as HTMLElement | null;
     if (cible?.closest("button, a, article, input, textarea, select")) return;
     setEspaceActif(null);
   };
-
-  // Modale : fermeture avec Échap + verrouillage du défilement du corps
-  useEffect(() => {
-    if (!livreOuvert) return;
-    const surTouche = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setLivreOuvert(null);
-    };
-    window.addEventListener("keydown", surTouche);
-    document.body.style.overflow = "hidden";
-    return () => {
-      window.removeEventListener("keydown", surTouche);
-      document.body.style.overflow = "";
-    };
-  }, [livreOuvert]);
-
-  // Réinitialise l'état de chargement du lecteur à chaque ouverture
-  useEffect(() => {
-    if (livreOuvert) setLecteurCharge(false);
-  }, [livreOuvert]);
 
   const filtreActif = Boolean(categorieSelectionnee || recherche);
   const reinitialiser = () => {
@@ -806,7 +776,9 @@ export function BibliotequeClient({ books, photos }: Props) {
                     whileHover={{ y: -8 }}
                     transition={{ type: "spring", stiffness: 300, damping: 24 }}
                     className={`group relative ${book.fileUrl ? "cursor-pointer" : "cursor-default"}`}
-                    onClick={() => book.fileUrl && setLivreOuvert(book)}
+                    onClick={() =>
+                      book.fileUrl && router.push(`/bibliotheque/${book.id}`)
+                    }
                   >
                     {/* Couverture */}
                     <div className="relative aspect-[3/4] rounded-2xl overflow-hidden shadow-xl ring-1 ring-[#1e0f2b]/10 group-hover:ring-[#C9A227]/60 group-hover:shadow-[0_20px_60px_-15px_rgba(201,162,39,0.35)] transition-all duration-300 mb-3">
@@ -886,159 +858,6 @@ export function BibliotequeClient({ books, photos }: Props) {
             </motion.div>
           )}
         </div>
-
-        {/* ── Modale lecteur PDF (ressort d'entrée) ── */}
-        <AnimatePresence>
-          {livreOuvert && (
-            <motion.div
-              key="modale-fond"
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              transition={{ duration: 0.25 }}
-              className="fixed inset-0 z-50 bg-black/90 backdrop-blur-sm flex items-center justify-center p-4"
-              onClick={() => setLivreOuvert(null)}
-            >
-              <motion.div
-                key="modale-panneau"
-                initial={{ opacity: 0, y: 48, scale: 0.95 }}
-                animate={{ opacity: 1, y: 0, scale: 1 }}
-                exit={{ opacity: 0, y: 24, scale: 0.97 }}
-                transition={{ type: "spring", stiffness: 260, damping: 26 }}
-                className="bg-[#faf6ef] rounded-2xl max-w-5xl w-full max-h-[90vh] overflow-hidden flex flex-col ring-1 ring-[#C9A227]/20 shadow-2xl shadow-[#C9A227]/10"
-                onClick={(e) => e.stopPropagation()}
-              >
-                {/* En-tête */}
-                <div className="flex items-start justify-between gap-3 p-4 md:p-5 border-b border-[#1e0f2b]/10">
-                  <div className="min-w-0">
-                    <h2 className="font-serif font-bold text-lg md:text-xl line-clamp-2">
-                      {livreOuvert.title}
-                    </h2>
-                    <p className="text-sm text-[#1e0f2b]/60 mt-0.5">
-                      <span className="inline-flex items-center gap-1.5">
-                        <User className="w-3.5 h-3.5" />
-                        {livreOuvert.author}
-                        {livreOuvert.servantShortName ? ` · ${livreOuvert.servantShortName}` : ""}
-                      </span>
-                    </p>
-                    {/* ⭐ V4.40 — fiche professionnelle : éditeur, ISBN, pages,
-                        taille, langue, année — tout ce que le back-office sait. */}
-                    <div className="flex flex-wrap gap-1.5 mt-2.5">
-                      {(
-                        [
-                          livreOuvert.editeur && { icone: Building2, texte: livreOuvert.editeur },
-                          livreOuvert.isbn && { icone: Hash, texte: `ISBN ${livreOuvert.isbn}` },
-                          livreOuvert.pageCount && {
-                            icone: FileText,
-                            texte: `${livreOuvert.pageCount} pages`,
-                          },
-                          livreOuvert.fileSize && {
-                            icone: Download,
-                            texte: formatTaille(livreOuvert.fileSize),
-                          },
-                          livreOuvert.language && { icone: Languages, texte: livreOuvert.language },
-                          livreOuvert.publishedYear && {
-                            icone: Calendar,
-                            texte: String(livreOuvert.publishedYear),
-                          },
-                        ].filter(Boolean) as Array<{ icone: LucideIcon; texte: string }>
-                      ).map(({ icone: Icone, texte }) => (
-                        <span
-                          key={texte}
-                          className="inline-flex items-center gap-1 text-[11px] bg-[#2a0e3d]/5 border border-[#1e0f2b]/10 text-[#1e0f2b]/60 px-2 py-1 rounded-md"
-                        >
-                          <Icone className="w-3 h-3 text-[#a3821c]/70" />
-                          {texte}
-                        </span>
-                      ))}
-                    </div>
-                    {(livreOuvert.tags || "").trim() && (
-                      <div className="flex flex-wrap gap-1.5 mt-2.5">
-                        {livreOuvert
-                          .tags!.split(",")
-                          .map((t) => t.trim())
-                          .filter(Boolean)
-                          .map((t) => (
-                            <span
-                              key={t}
-                              className="text-[10px] uppercase tracking-wide bg-[#C9A227]/10 border border-[#c9a227]/45 text-[#a3821c] px-2 py-0.5 rounded-full"
-                            >
-                              {t}
-                            </span>
-                          ))}
-                      </div>
-                    )}
-                  </div>
-                  <div className="flex items-center gap-2 flex-shrink-0">
-                    {livreOuvert.fileUrl && livreOuvert.isDownloadable !== false && (
-                      <motion.a
-                        href={livreOuvert.fileUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        whileHover={{ scale: 1.05 }}
-                        whileTap={{ scale: 0.95 }}
-                        className="inline-flex items-center gap-2 bg-gradient-to-r from-[#C9A227] to-[#DDBE55] hover:from-[#DDBE55] hover:to-[#E8D48B] text-[#1E0F2B] font-bold text-sm px-4 py-2 rounded-lg shadow-lg shadow-[#C9A227]/25 transition-colors"
-                      >
-                        <Download className="w-4 h-4" />
-                        Télécharger
-                      </motion.a>
-                    )}
-                    {livreOuvert.fileUrl && livreOuvert.isDownloadable === false && (
-                      <span className="text-xs text-[#1e0f2b]/50 px-3 py-2">
-                        Lecture en ligne seulement
-                      </span>
-                    )}
-                    <motion.button
-                      onClick={() => setLivreOuvert(null)}
-                      whileHover={{ scale: 1.1, rotate: 90 }}
-                      whileTap={{ scale: 0.9 }}
-                      className="p-2 hover:bg-[#2a0e3d]/10 rounded-lg transition-colors"
-                      aria-label="Fermer"
-                    >
-                      <X className="w-5 h-5" />
-                    </motion.button>
-                  </div>
-                </div>
-
-                {/* Lecteur PDF avec état de chargement */}
-                <div className="relative flex-1 overflow-hidden bg-gray-900" style={{ minHeight: "60vh" }}>
-                  {livreOuvert.fileUrl ? (
-                    <>
-                      <iframe
-                        src={`${livreOuvert.fileUrl}#toolbar=1&navpanes=0&view=FitH`}
-                        className="w-full h-full"
-                        style={{ minHeight: "60vh" }}
-                        title={livreOuvert.title}
-                        onLoad={() => setLecteurCharge(true)}
-                      />
-                      {!lecteurCharge && (
-                        <motion.div
-                          initial={{ opacity: 1 }}
-                          animate={{ opacity: 1 }}
-                          exit={{ opacity: 0 }}
-                          className="absolute inset-0 flex flex-col items-center justify-center gap-4"
-                        >
-                          <motion.div
-                            animate={{ rotate: 360 }}
-                            transition={{ duration: 1.1, repeat: Infinity, ease: "linear" }}
-                            className="w-10 h-10 rounded-full border-2 border-[#c9a227]/50 border-t-[#C9A227]"
-                          />
-                          <p className="text-sm text-[#1e0f2b]/40">
-                            Chargement du lecteur…
-                          </p>
-                        </motion.div>
-                      )}
-                    </>
-                  ) : (
-                    <div className="flex items-center justify-center h-full text-[#1e0f2b]/40">
-                      Aucun fichier PDF disponible
-                    </div>
-                  )}
-                </div>
-              </motion.div>
-            </motion.div>
-          )}
-        </AnimatePresence>
       </div>
     </MotionConfig>
   );
