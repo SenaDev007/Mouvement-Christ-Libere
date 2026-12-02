@@ -92,14 +92,55 @@ export async function GET() {
       if (!room?.name?.startsWith("yeshua-voice-")) continue;
       try {
         const meta = room.metadata ? JSON.parse(room.metadata) : null;
-        if (meta?.direct) {
-          directs.push({
-            channelId: room.name.replace("yeshua-voice-", ""),
-            by: typeof meta.directBy === "string" ? meta.directBy : "Membre",
-            byAvatar: typeof meta.directByAvatar === "string" && meta.directByAvatar ? meta.directByAvatar : undefined,
-            at: typeof meta.directAt === "number" ? meta.directAt : undefined,
-          });
+        if (!meta?.direct) continue;
+
+        // ⭐ V4.68 — ANTI-DIRECT FANTÔME (retour utilisateur : « pour celui
+        // qui n'est pas administrateur, c'est si et seulement si il y a un
+        // live en cours qu'il doit voir le bouton Rejoindre. Mais il n'y a
+        // pas de live, et il y a un bouton Rejoindre »).
+        // La room est PERSISTANTE : si le diffuseur quitte brutalement
+        // (app tuée, réseau coupé, pushRoomMetadata du stop raté), les
+        // métadonnées gardent `direct: true` alors que personne ne diffuse
+        // — la route listait alors un direct inexistant. Un direct RÉEL a
+        // au moins UN participant (le diffuseur) dans la room :
+        //   · participants présents → direct vivant ;
+        //   · 0 participant mais directAt < 90 s → le diffuseur vient de
+        //     lancer et n'est pas encore connecté (fenêtre de grâce) ;
+        //   · sinon → fantôme : auto-nettoyage des métadonnées (direct
+        //     false) et le canal N'EST PAS listé.
+        let vivant = false;
+        try {
+          const participants = await roomService().listParticipants(room.name);
+          vivant = Array.isArray(participants) && participants.length > 0;
+        } catch {
+          vivant = false; // room injoignable → pas un direct réel
         }
+        if (!vivant) {
+          const at = typeof meta.directAt === "number" ? meta.directAt : 0;
+          if (Date.now() - at < 90_000) {
+            vivant = true; // fenêtre de grâce : le diffuseur se connecte
+          }
+        }
+        if (!vivant) {
+          try {
+            await pushRoomMetadata(
+              room.name,
+              JSON.stringify({
+                videoMode: meta.videoMode === true,
+                direct: false,
+                updatedAt: Date.now(),
+              })
+            );
+          } catch { /* best-effort — re-nettoyé au prochain poll */ }
+          continue;
+        }
+
+        directs.push({
+          channelId: room.name.replace("yeshua-voice-", ""),
+          by: typeof meta.directBy === "string" ? meta.directBy : "Membre",
+          byAvatar: typeof meta.directByAvatar === "string" && meta.directByAvatar ? meta.directByAvatar : undefined,
+          at: typeof meta.directAt === "number" ? meta.directAt : undefined,
+        });
       } catch { /* metadata non-JSON → ignore */ }
     }
     return NextResponse.json({ directs });
