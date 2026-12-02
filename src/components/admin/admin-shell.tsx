@@ -21,7 +21,6 @@ import {
   Menu,
   X,
   ExternalLink,
-  ShieldAlert,
   Cloud,
   Youtube,
   Github,
@@ -116,7 +115,6 @@ const NAV_SECTIONS = [
       // ⭐ V3.2 — Intercession : les demandes arrivent DIRECTEMENT ici
       // (plus de redirection vers la page publique — confidentialité).
       { label: "Intercession", href: "/admin/intercession", icon: Heart },
-      { label: "Dead Man's Switch", href: "/admin/dead-mans-switch", icon: ShieldAlert },
     ],
   },
   {
