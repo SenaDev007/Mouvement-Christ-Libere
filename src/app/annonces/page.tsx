@@ -19,6 +19,7 @@ import {
   listerAnnoncesPubliees,
 } from "@/lib/staff-space/annonces";
 import { ANNONCE_CATEGORIES } from "@/lib/staff-space/constants";
+import { TexteRichePublic } from "@/components/annonces/texte-riche";
 
 /**
  * ⭐ V3.67 — Page publique « Annonces du ministère ».
@@ -278,9 +279,14 @@ export default async function AnnoncesPage({
                         <h2 className="font-serif text-xl font-semibold text-[#1E0F2B] mb-3">
                           {a.title}
                         </h2>
-                        <div className="text-sm text-[#1E0F2B]/80 leading-relaxed whitespace-pre-wrap">
-                          {a.content}
-                        </div>
+                        {/* ⭐ V4.61 — rendu riche : gras, italique, souligné,
+                            puces, titres… mis en forme dans le back-office se
+                            voient ici (HTML sanitisé ; textes historiques en
+                            texte brut affichés comme avant) */}
+                        <TexteRichePublic
+                          html={a.content}
+                          className="text-sm text-[#1E0F2B]/80 leading-relaxed"
+                        />
 
                         {/* Vidéo jointe — repliée par défaut (lecture à la demande) */}
                         {a.videoUrl && (

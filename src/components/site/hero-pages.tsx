@@ -26,6 +26,7 @@ import { useState, useEffect } from "react";
 import { motion } from "framer-motion";
 import Link from "next/link";
 import Image from "next/image";
+import { texteBrute } from "@/lib/staff-space/texte-riche";
 import {
   Megaphone,
   Newspaper,
@@ -91,6 +92,12 @@ function tronquer(texte: string, max = 260): string {
   const coupe = texte.slice(0, max);
   const dernierEspace = coupe.lastIndexOf(" ");
   return (dernierEspace > 120 ? coupe.slice(0, dernierEspace) : coupe) + " […]";
+}
+
+/** Extrait du contenu SANS balises de mise en forme (⭐ V4.61 : le contenu
+ * peut être du HTML riche — le Hero n'affiche qu'un texte net). */
+function extraitHero(html: string, max = 260): string {
+  return tronquer(texteBrute(html), max);
 }
 
 function formaterDate(iso: Date | string | null): string {
@@ -219,7 +226,7 @@ export function SlidePublications({
               transition={{ duration: 0.6, delay: 0.3, ease: "easeOut" }}
               className="text-sm sm:text-base text-gray-200 font-sans leading-relaxed whitespace-pre-line mb-4"
             >
-              {tronquer(publication.content)}
+              {extraitHero(publication.content)}
             </motion.p>
           )}
 

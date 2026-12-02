@@ -6,6 +6,7 @@ import { ANNONCE_CATEGORIES_VALEURS } from "@/lib/staff-space/constants";
 import { PUBLICATION_TYPE_VALEURS } from "@/lib/staff-space/constants";
 import { relayerAnnonceMinistere, notifierPublicationAnnonce } from "@/lib/staff-space/annonce-relay";
 import { publierAnnoncesEchues } from "@/lib/staff-space/annonces";
+import { sanitiserHtmlRiche, texteBrute } from "@/lib/staff-space/texte-riche";
 import {
   uploadToGithub,
   isGithubStorageConfigured,
@@ -136,12 +137,16 @@ export async function handlerCreerAnnonce(
       relayYeshua?: boolean;
     };
 
-    if (!title?.trim() || !content?.trim()) {
+    if (!title?.trim() || !texteBrute(String(content || "")).trim()) {
       return NextResponse.json(
         { error: "Titre et contenu sont requis" },
         { status: 400 }
       );
     }
+    // ⭐ V4.61 — contenu riche : le HTML est SANITISÉ serveur (whitelist
+    // stricte de balises de mise en forme, aucun attribut) — le rendu
+    // public re-sanitise en profondeur (défense en profondeur).
+    const contenuPropre = sanitiserHtmlRiche(String(content));
 
     const categorie =
       category && ANNONCE_CATEGORIES_VALEURS.includes(category) ? category : "generale";
@@ -165,7 +170,7 @@ export async function handlerCreerAnnonce(
     const annonce = await db.ministryAnnouncement.create({
       data: {
         title: title.trim().substring(0, 200),
-        content: content.trim().substring(0, 8000),
+        content: contenuPropre,
         category: categorie,
         type: typePublication,
         // ⭐ V4.53 — chapeau, image de couverture, vidéo, auteur affiché :
@@ -300,7 +305,9 @@ export async function handlerModifierAnnonce(
 
     const data: Record<string, unknown> = {};
     if (title?.trim()) data.title = title.trim().substring(0, 200);
-    if (content?.trim()) data.content = content.trim().substring(0, 8000);
+    // ⭐ V4.61 — contenu riche sanitisé serveur (même traitement qu'en POST).
+    if (texteBrute(String(content || "")).trim())
+      data.content = sanitiserHtmlRiche(String(content));
     if (category && ANNONCE_CATEGORIES_VALEURS.includes(category)) {
       data.category = category;
     }

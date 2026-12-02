@@ -21,6 +21,7 @@
 import { db } from "@/lib/db";
 import { sendPushToUser } from "@/lib/push-notifications";
 import { ANNONCE_CATEGORIES } from "@/lib/staff-space/constants";
+import { texteBrute } from "@/lib/staff-space/texte-riche";
 
 /** Utilisateur SYSTÈME qui signe les messages (find-or-create). */
 const BOT_EMAIL = "annonces@system.christ-libere";
@@ -47,7 +48,9 @@ function formaterMessageAnnonceMinistere(a: AnnonceMinistere): string {
   const entete = ENTETES[a.categorie] || ENTETES.generale;
   const lignes: string[] = [entete, "", `Titre : ${a.titre}`];
   if (a.contenu?.trim()) {
-    lignes.push("", a.contenu.trim().substring(0, 1500));
+    // ⭐ V4.61 — le contenu peut être du HTML riche : le canal Yeshua
+    // Connect reçoit du TEXTE NET (balises retirées, puces conservées).
+    lignes.push("", texteBrute(a.contenu).substring(0, 1500));
   }
   return lignes.join("\n");
 }
@@ -186,7 +189,8 @@ export async function notifierPublicationAnnonce(
       0,
       100
     ),
-    annonce.contenu.substring(0, 140),
+    // ⭐ V4.61 — contenu riche : le push reçoit du texte net (sans balises).
+    texteBrute(annonce.contenu).substring(0, 140),
   );
 }
 

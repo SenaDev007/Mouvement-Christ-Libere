@@ -56,6 +56,9 @@ import {
 } from "lucide-react";
 import { ANNONCE_CATEGORIES } from "@/lib/staff-space/constants";
 import { envoyerMediaFichier } from "@/lib/staff-space/upload-chunks-client";
+import { texteBrute } from "@/lib/staff-space/texte-riche";
+import { EditeurRiche } from "@/components/staff-space/editeur-riche";
+import { TexteRichePublic } from "@/components/annonces/texte-riche";
 import { Pagination } from "@/components/staff-space/pagination";
 
 interface Annonce {
@@ -328,12 +331,29 @@ export function AnnoncesView({ apiBase, sousTitre }: AnnoncesViewProps) {
   // 3 = Publication. Le corps du modal scrolle et REMONTE EN HAUT à
   // chaque étape ; disposition 2 colonnes (paysage).
   const [etape, setEtape] = useState(0);
+  // ⭐ V4.61 — GARDE ANTI DOUBLE-CLIC : après un changement d'étape, le
+  // bouton « Suivant » est remplacé à la MÊME POSITION par « Créer la
+  // publication » (type="submit") — un second clic réflexe (double-clic,
+  // clic d'impatience pendant l'upload) tombait dessus et SOUMETTAIT le
+  // formulaire sans validation volontaire (sauvegarde + fermeture inopinée
+  // signalées par le pasteur). On bloque la soumission 900 ms après chaque
+  // changement d'étape ou d'ouverture de l'éditeur.
+  const [soumissionBloquee, setSoumissionBloquee] = useState(false);
   const refCorps = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     // Chaque changement d'étape remonte le formulaire en haut —
     // plus jamais un formulaire dont le haut est invisible.
     if (refCorps.current) refCorps.current.scrollTo({ top: 0 });
+  }, [etape, editeurOuvert]);
+
+  // ⭐ V4.61 — fenêtre de garde : soumission impossible pendant 900 ms
+  // après chaque arrivée sur une étape (et à l'ouverture de l'éditeur).
+  useEffect(() => {
+    if (!editeurOuvert) return;
+    setSoumissionBloquee(true);
+    const minuterie = window.setTimeout(() => setSoumissionBloquee(false), 900);
+    return () => window.clearTimeout(minuterie);
   }, [etape, editeurOuvert]);
 
   const charger = useCallback(async () => {
@@ -400,7 +420,9 @@ export function AnnoncesView({ apiBase, sousTitre }: AnnoncesViewProps) {
     if (n === 0 && !editionId && !form.type) return "Choisissez le type de publication.";
     if (n === 1 && !form.title.trim())
       return "Le titre est obligatoire — donnez un titre à votre publication.";
-    if (n === 2 && !form.content.trim())
+    // ⭐ V4.61 — le contenu est du HTML riche : la validation porte sur le
+    // TEXTE sans balises (des balises seules ne comptent pas).
+    if (n === 2 && !texteBrute(form.content).trim())
       return "Le contenu est obligatoire — rédigez le texte complet.";
     return "";
   };
@@ -417,6 +439,9 @@ export function AnnoncesView({ apiBase, sousTitre }: AnnoncesViewProps) {
 
   const enregistrer = async (e: React.FormEvent) => {
     e.preventDefault();
+    // ⭐ V4.61 — garde anti double-clic (cf. soumissionBloquee) : un clic
+    // tombé sur le bouton submit dans la fenêtre de garde est ignoré.
+    if (soumissionBloquee) return;
     for (const n of [0, 1, 2]) {
       const erreurEtape = validerEtape(n);
       if (erreurEtape) {
@@ -425,7 +450,7 @@ export function AnnoncesView({ apiBase, sousTitre }: AnnoncesViewProps) {
         return;
       }
     }
-    if (!form.title.trim() || !form.content.trim()) return;
+    if (!form.title.trim() || !texteBrute(form.content).trim()) return;
 
     setEnregistrement(true);
     setErreurForm("");
@@ -687,8 +712,9 @@ export function AnnoncesView({ apiBase, sousTitre }: AnnoncesViewProps) {
                         {annonce.lead}
                       </p>
                     )}
+                    {/* ⭐ V4.61 — aperçu en TEXTE NET (balises retirées) */}
                     <p className="text-xs text-[#8a8378] whitespace-pre-wrap leading-relaxed mt-1.5 line-clamp-4">
-                      {annonce.content}
+                      {texteBrute(annonce.content)}
                     </p>
                     {/* Médias attachés + auteur */}
                     <div className="flex items-center gap-3 flex-wrap mt-2 text-[10px] text-[#8a8378]">
@@ -1048,17 +1074,18 @@ export function AnnoncesView({ apiBase, sousTitre }: AnnoncesViewProps) {
                         ? "La nouvelle, le compte rendu *"
                         : "Le communiqué complet *"}
                     </label>
-                    <textarea
-                      required
-                      rows={14}
+                    {/* ⭐ V4.61 — ÉDITEUR DE TEXTE RICHE : gras, italique,
+                        souligné, titres, puces, citations… La mise en forme
+                        se voit ici et reste mise en forme sur le site
+                        public (HTML sanitisé à l'enregistrement). */}
+                    <EditeurRiche
                       value={form.content}
-                      onChange={(e) => setForm({ ...form, content: e.target.value })}
+                      onChange={(html) => setForm({ ...form, content: html })}
                       placeholder={
                         form.type === "actualite"
                           ? "Racontez la nouvelle : ce qui s'est passé, quand, avec qui… le compte rendu complet de l'événement…"
                           : "Rédigez le texte complet du communiqué officiel — il sera visible sur la page publique, dans le Hero du site et, si relayée, dans la communauté Yeshua Connect…"
                       }
-                      className="w-full px-3 py-2 rounded-lg border border-[#c9a227]/50 bg-[#faf6ef] text-sm text-[#1e0f2b] placeholder:text-[#8a8378] resize-none outline-none focus:border-[#C9A227] focus:ring-1 focus:ring-[#C9A227]/40"
                     />
                   </div>
                   <div className="space-y-3">
@@ -1176,7 +1203,9 @@ export function AnnoncesView({ apiBase, sousTitre }: AnnoncesViewProps) {
                     </span>
                   </label>
 
-                  {/* Récapitulatif avant enregistrement */}
+                  {/* Récapitulatif + APERÇU DU RENDU avant enregistrement
+                      (⭐ V4.61 : le contenu peut être mis en forme — l'aperçu
+                      montre exactement ce que le public verra) */}
                   <div className="mt-3 px-3.5 py-3 rounded-xl bg-[#FAF6EF] border border-[#c9a227]/30">
                     <p className="text-[10px] font-bold text-[#a3821c] uppercase tracking-wider mb-1.5">
                       Récapitulatif
@@ -1186,10 +1215,21 @@ export function AnnoncesView({ apiBase, sousTitre }: AnnoncesViewProps) {
                     </p>
                     <p className="text-[10px] text-[#8a8378] mt-1">
                       {form.type === "actualite" ? "Actualité" : "Annonce"} ·{" "}
-                      {form.content?.length || 0} caractères ·{" "}
+                      {texteBrute(form.content).length} caractères ·{" "}
                       {form.imageUrl ? "avec photo" : "sans photo"}
                       {form.videoUrl ? " · avec vidéo" : ""}
                     </p>
+                    {texteBrute(form.content).trim() && (
+                      <div className="mt-2.5 pt-2.5 border-t border-[#c9a227]/20 max-h-56 overflow-y-auto">
+                        <p className="text-[10px] font-bold text-[#8C5FA8] uppercase tracking-wider mb-1">
+                          Aperçu du rendu public
+                        </p>
+                        <TexteRichePublic
+                          html={form.content}
+                          className="text-xs text-[#1E0F2B]/85 leading-relaxed"
+                        />
+                      </div>
+                    )}
                   </div>
                 </div>
               )}
@@ -1238,7 +1278,7 @@ export function AnnoncesView({ apiBase, sousTitre }: AnnoncesViewProps) {
                 ) : (
                   <button
                     type="submit"
-                    disabled={enregistrement}
+                    disabled={enregistrement || soumissionBloquee}
                     className="inline-flex items-center gap-2 px-5 py-2 rounded-lg bg-white text-[#1e0f2b] text-sm font-semibold hover:bg-[#4E2268] hover:text-white transition-colors disabled:opacity-50"
                   >
                     {enregistrement && <Loader2 className="w-4 h-4 animate-spin" />}
