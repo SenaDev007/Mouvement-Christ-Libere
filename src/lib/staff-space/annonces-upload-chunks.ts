@@ -18,9 +18,13 @@
  *      de 3 Mo (< 4,5 Mo) et les envoie UNE PAR UNE ; chaque tranche est
  *      écrite dans le dépôt GitHub (Contents API).
  *   3. POST …/upload/finish  — le serveur télécharge les tranches, les
- *      concatène, vérifie la taille, publie le fichier final via
- *      uploadToGithub() (Contents ≤ 75 Mo / Releases au-delà), puis
- *      supprime le dossier temporaire.
+ *      concatène, vérifie la taille, publie le fichier final :
+ *      ⭐ V4.64 — VIDÉOS → GitHub RELEASES (upload binaire direct, 2 Go
+ *      par fichier) ; IMAGES (≤ 15 Mo) → Contents API. Avant V4.64, les
+ *      vidéos ≤ 60 Mo partaient en Contents et GitHub les REFUSAIT
+ *      (422 « Sorry, the file is too large » — plafond pratique de
+ *      l'API Contents ≈ 50 Mo, bien sous les 100 Mo documentés).
+ *      Puis suppression du dossier temporaire.
  *
  * Plafonds honnêtes (mémoire d'une fonction serverless) :
  *   - vidéo : 200 Mo (≈ 67 tranches de 3 Mo)
@@ -48,13 +52,12 @@ export const MORCEAU_MAX = 4 * 1024 * 1024;
 export const MORCEAU_RECOMMANDE = 3 * 1024 * 1024;
 /** Nombre de tranches maximal (80 × 3 Mo ≈ 240 Mo théorique). */
 export const NB_MORCEAUX_MAX = 80;
-/** Vidéo : 200 Mo via morceaux (mémoire de la fonction d'assemblage). */
+/** Vidéo : 200 Mo via morceaux (mémoire de la fonction d'assemblage).
+ * Le fichier final part en GitHub RELEASES (2 Go/fichier) — le plafond
+ * vient de la mémoire du serveur, pas de GitHub. */
 export const TAILLE_MAX_VIDEO_MORCEAUX = 200 * 1024 * 1024;
 /** Image de couverture : 15 Mo (inchangé). */
 export const TAILLE_MAX_IMAGE = 15 * 1024 * 1024;
-/** Au-delà de 60 Mo, le fichier final part en GitHub RELEASES (upload
- * binaire direct) au lieu du PUT Contents base64 — plus rapide et sûr. */
-const SEUIL_RELEASE_MORCEAUX = 60 * 1024 * 1024;
 
 const EXTENSIONS_IMAGE = new Set(["jpg", "jpeg", "png", "webp", "gif"]);
 const EXTENSIONS_VIDEO = new Set(["mp4", "webm", "mov", "m4v", "mkv", "avi"]);
@@ -251,8 +254,9 @@ export async function handlerMorceauUpload(
 /* ── ③ FINISH ─────────────────────────────────────────────────────────── */
 
 /**
- * Assemble les tranches, publie le fichier final via uploadToGithub()
- * (Contents ≤ 75 Mo / Releases au-delà) puis supprime le temporaire.
+ * Assemble les tranches, publie le fichier final (VIDÉO → GitHub Releases
+ * en binaire direct ; IMAGE ≤ 15 Mo → Contents API) puis supprime le
+ * temporaire.
  * multipart/form-data ou JSON : { uploadId, kind, nomOriginal, nbMorceaux, tailleTotale }
  * → { url, size, storage, kind } (même forme que l'upload unique)
  */
@@ -332,12 +336,16 @@ export async function handlerFinaliserUpload(
       );
     }
 
-    // ② Publier le fichier final : Contents API ≤ 60 Mo (PUT base64 rapide
-    // à cette taille), GitHub RELEASES au-delà (upload binaire direct — un
-    // PUT Contents de 100+ Mo en base64 risquerait le timeout serveur).
+    // ② Publier le fichier final — ⭐ V4.64 : les VIDÉOS partent
+    // SYSTÉMATIQUEMENT en GitHub RELEASES (upload binaire direct, 2 Go
+    // par fichier, aucune limite de total ni de bande passante) : l'API
+    // Contents refuse en pratique les fichiers de ~50 Mo et plus (422
+    // « file is too large » constaté en production), et le base64 +33 %
+    // rend la voie Contents risquée pour toute vidéo. Les IMAGES
+    // (≤ 15 Mo) restent en Contents (URL raw stable).
     const nomFichier = `publication-${kind === "image" ? "cover" : "video"}-${Date.now()}.${ext}`;
     const resultat =
-      complet.length > SEUIL_RELEASE_MORCEAUX
+      kind === "video"
         ? await uploadToGithubRelease(complet, typeMedia(kind), "annonces", nomFichier)
         : await uploadToGithub(complet, typeMedia(kind), "annonces", nomFichier);
 
@@ -354,6 +362,11 @@ export async function handlerFinaliserUpload(
     });
   } catch (error) {
     console.error(`${prefixeAudit(rolesAutorises)} UPLOAD FINISH ${uploadId} erreur:`, error);
+    // ⭐ V4.64 — nettoyer les morceaux orphelins (best-effort) : après un
+    // échec d'assemblage/publication, le client repart d'un NOUVEAU init
+    // (nouvel uploadId) — les parts restées dans storage/tmp pollueraient
+    // le dépôt GitHub sans cela.
+    await nettoyerMorceaux(uploadId, nbMorceaux).catch(() => {});
     return NextResponse.json({ error: messageErreur(error) }, { status: 500 });
   }
 }

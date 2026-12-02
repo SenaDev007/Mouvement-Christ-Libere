@@ -7,8 +7,8 @@
  * Cloudflare R2 a une limite de 10 Go sur le plan gratuit. Pour un ministère
  * qui produit beaucoup de vidéos, audio et documents, cette limite est vite
  * atteinte. GitHub n'a pas de limite de stockage totale pour les Releases
- * (jusqu'à 2 Go par fichier), et le Contents API permet des fichiers
- * jusqu'à 100 Mo dans le repo lui-même.
+ * (jusqu'à 2 Go par fichier), et le Contents API accepte les fichiers
+ * plus petits (~50 Mo en pratique) dans le dépôt lui-même.
  *
  * ARCHITECTURE
  * ============================================================================
@@ -44,8 +44,11 @@
  *   https://raw.githubusercontent.com/{owner}/{repo}/{branch}/{path}
  *
  * Limites :
- *   - 100 Mo par fichier (Contents API)
- *   - Base64 encode → +33% de taille → limite effective ~75 Mo
+ *   - Contents API : 100 Mo DOCUMENTÉS mais plafond PRATIQUE ≈ 50 Mo
+ *     (422 « Sorry, the file is too large » constaté en production sur une
+ *     vidéo ≤ 60 Mo — confirmé par la communauté GitHub) — base64 +33 %
+ *   - Bascule automatique vers GitHub Releases au-delà de 50 Mo :
+ *     2 Go par fichier, aucune limite de total ni de bande passante
  *   - 5 000 requêtes/heure (rate limit GitHub)
  *
  * Variables d'environnement :
@@ -59,8 +62,13 @@
 /** Types de médias supportés. */
 export type MediaType = "documents" | "videos" | "audio" | "images";
 
-/** Limite effective : 75 Mo (100 Mo GitHub - 33% base64 overhead). */
-const MAX_FILE_SIZE = 75 * 1024 * 1024;
+/** Limite PRATIQUE de l'API Contents : la limite DOCUMENTÉE est de 100 Mo
+ * (changelog GitHub 2022-05-03), mais GitHub refuse en pratique des
+ * fichiers bien plus petits (422 « Sorry, the file is too large » constaté
+ * en production sur une vidéo ≤ 60 Mo ; la communauté mesure un plafond
+ * effectif ≈ 50 Mo). Marge de sécurité : 50 Mo — au-delà, uploadToGithub
+ * bascule automatiquement vers GitHub Releases (2 Go par fichier). */
+const MAX_FILE_SIZE = 50 * 1024 * 1024;
 
 const GITHUB_API = "https://api.github.com";
 
@@ -328,8 +336,8 @@ async function deleteFromGithubRelease(tag: string): Promise<boolean> {
 
 /**
  * Upload un fichier vers GitHub. Détection automatique :
- *   - ≤ 75 Mo → Contents API (dans le repo, URL raw.githubusercontent.com)
- *   - > 75 Mo → GitHub Releases (asset de release, URL releases/download)
+ *   - ≤ 50 Mo → Contents API (dans le repo, URL raw.githubusercontent.com)
+ *   - > 50 Mo → GitHub Releases (asset de release, URL releases/download)
  *
  * @param content   contenu binaire (Buffer ou ArrayBuffer)
  * @param type      "documents" | "videos" | "audio"
@@ -405,6 +413,13 @@ export async function uploadToGithub(
 
   if (!res.ok) {
     const errorBody = await res.text().catch(() => "");
+    // ⭐ V4.64 — traduire le refus « too large » de GitHub (422) en cause
+    // réelle et actionnable, au lieu du message technique brut.
+    if (res.status === 422 && errorBody.includes("too large")) {
+      throw new Error(
+        "GitHub a refusé le fichier : trop volumineux pour l'API directe (plafond pratique ≈ 50 Mo). Réessayez — les fichiers lourds partent automatiquement par la voie Releases (2 Go max)."
+      );
+    }
     throw new Error(
       `GitHub upload échec (HTTP ${res.status}) : ${errorBody.slice(0, 300)}`
     );

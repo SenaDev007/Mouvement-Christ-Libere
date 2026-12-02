@@ -1210,7 +1210,7 @@ export function AnnoncesView({ apiBase, sousTitre }: AnnoncesViewProps) {
                           ? "Reportage vidéo (facultatif)"
                           : "Vidéo de la publication"
                       }
-                      aide="MP4/WebM/MOV — jusqu'à 2 Go (stockage GitHub)."
+                      aide="MP4/WebM/MOV — 200 Mo maximum (le fichier est publié en GitHub Releases)."
                       accept="video/mp4,video/webm,video/quicktime,video/x-m4v,video/x-matroska"
                       valeur={form.videoUrl}
                       onChange={(url) =>

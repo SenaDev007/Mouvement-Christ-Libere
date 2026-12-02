@@ -43,6 +43,19 @@ const SEUIL_ENVOI_UNIQUE = 3.5 * 1024 * 1024;
 /** Tentatives par tranche (micro-coupures réseau / rate limit GitHub). */
 const TENTATIVES_PAR_MORCEAU = 3;
 
+/* ── Plafonds du stockage du site (⭐ V4.64 — contrôle AVANT transfert) ── */
+
+/** Image de couverture : 15 Mo. */
+const PLAFOND_IMAGE = 15 * 1024 * 1024;
+/** Vidéo : 200 Mo — le plafond vient de la mémoire d'assemblage du serveur,
+ * PAS de GitHub (le fichier final part en Releases, 2 Go/fichier). */
+const PLAFOND_VIDEO = 200 * 1024 * 1024;
+
+/** Taille lisible (« 312 Mo ») pour les messages d'erreur. */
+function tailleLisibleOctets(octets: number): string {
+  return `${Math.round(octets / (1024 * 1024))} Mo`;
+}
+
 /* ── Lecture robuste de l'erreur serveur ─────────────────────────────── */
 
 function messageSelonStatut(statut: number): string {
@@ -223,6 +236,17 @@ export async function envoyerMediaFichier({
   kind,
   onProgress,
 }: OptionsEnvoiMedia): Promise<ResultatMediaUpload> {
+  // ⭐ V4.64 — contrôle AVANT tout transfert : échec immédiat et explicite
+  // dès la sélection du fichier (plus d'envoi de plusieurs minutes qui
+  // échoue à 95 % sur un refus de taille — plafonds réels du site).
+  const plafond = kind === "image" ? PLAFOND_IMAGE : PLAFOND_VIDEO;
+  if (fichier.size > plafond) {
+    throw new Error(
+      kind === "image"
+        ? `Image trop volumineuse (${tailleLisibleOctets(fichier.size)}) — 15 Mo maximum pour la couverture.`
+        : `Vidéo trop volumineuse (${tailleLisibleOctets(fichier.size)}) — 200 Mo maximum. Compressez la vidéo (MP4/H.264) ou coupez un extrait plus court, puis réessayez.`
+    );
+  }
   if (fichier.size <= SEUIL_ENVOI_UNIQUE) {
     return envoiUnique(apiBase, fichier, kind, onProgress);
   }

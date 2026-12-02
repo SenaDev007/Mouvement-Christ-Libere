@@ -477,17 +477,19 @@ export async function handlerSupprimerAnnonce(
 // porter une IMAGE DE COUVERTURE et un FICHIER VIDÉO (annonce vidéo)
 // uploadés depuis l'éditeur. Le fichier part en multipart/form-data vers
 // CETTE route (même pattern que l'enregistrement des directs V4.52) et
-// rejoint le stockage GitHub du ministère — Contents API (≤ 75 Mo,
-// raw.githubusercontent.com) ou GitHub Releases (> 75 Mo, jusqu'à 2 Go).
+// rejoint le stockage GitHub du ministère — Contents API (≤ 50 Mo en
+// pratique, raw.githubusercontent.com) ou GitHub Releases (> 50 Mo, jusqu'à
+// 2 Go par fichier).
 //
 // Rien n'est écrit en base ici : la route renvoie l'URL, c'est l'éditeur
 // qui l'enregistre avec la publication (PATCH/POST). Suppression du
 // fichier du stockage possible via admin/api/storage/delete.
 // ─────────────────────────────────────────────────────────────────────
 
-/** Limites : image 15 Mo (couverture) — vidéo 2 Go (plafond Releases GitHub). */
+/** Limites : image 15 Mo (couverture) — vidéo 200 Mo (mémoire d'assemblage
+ * du serveur ; le fichier final part en GitHub Releases, plafond 2 Go). */
 const TAILLE_MAX_IMAGE = 15 * 1024 * 1024;
-const TAILLE_MAX_VIDEO = 2 * 1024 * 1024 * 1024;
+const TAILLE_MAX_VIDEO = 200 * 1024 * 1024;
 
 const EXTENSIONS_IMAGE = new Set(["jpg", "jpeg", "png", "webp", "gif"]);
 const EXTENSIONS_VIDEO = new Set(["mp4", "webm", "mov", "m4v", "mkv", "avi"]);
@@ -556,7 +558,7 @@ export async function handlerUploadMediaAnnonce(
     }
     if (kind === "video" && buffer.length > TAILLE_MAX_VIDEO) {
       return NextResponse.json(
-        { error: "La vidéo dépasse 2 Go — plafond du stockage GitHub." },
+        { error: "Vidéo trop volumineuse — 200 Mo maximum (limite du stockage du site)." },
         { status: 413 }
       );
     }
