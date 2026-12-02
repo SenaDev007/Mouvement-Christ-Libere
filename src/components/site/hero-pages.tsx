@@ -39,6 +39,8 @@ import {
   Smartphone,
   PlayCircle,
   Camera,
+  Pause,
+  Play,
 } from "lucide-react";
 import {
   CONTACTS_DON_DEFAUTS,
@@ -129,7 +131,7 @@ export function SlidePublications({
   const publication = items[Math.min(index, items.length - 1)];
 
   return (
-    <section className="relative min-h-[90vh] flex items-center justify-center pt-24 pb-16 overflow-hidden bg-primary-deep text-white">
+    <section className="relative min-h-[90vh] flex items-center justify-center pt-24 pb-24 overflow-hidden bg-primary-deep text-white">
       {/* 1. Fond : image de couverture de la publication, sinon dégradé
             violet + halos dorés (charte « Concept D »). */}
       <div className="absolute inset-0 z-0">
@@ -157,7 +159,7 @@ export function SlidePublications({
             initial={{ opacity: 0, y: 15 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.5, ease: "easeOut" }}
-            className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-accent-yellow text-primary-deep font-sans font-black text-xs uppercase tracking-wider mb-6 shadow-lg"
+            className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-accent-yellow text-primary-deep font-sans font-black text-xs uppercase tracking-wider mb-4 shadow-lg"
           >
             <IconeType className="w-4 h-4 shrink-0" />
             {registre.libelle}
@@ -168,14 +170,16 @@ export function SlidePublications({
             )}
           </motion.div>
 
-          {/* Vidéo (annonce vidéo uploadée du back-office) OU titre plein */}
+          {/* Vidéo (annonce vidéo uploadée du back-office) OU titre plein —
+              ⭐ V4.63 : vidéo COMPACTE (max-w-xl + plafond de hauteur) :
+              toute la slide tient dans l'écran sans défilement. */}
           {publication.videoUrl ? (
             <motion.div
               key={publication.id}
               initial={{ opacity: 0, scale: 0.96 }}
               animate={{ opacity: 1, scale: 1 }}
               transition={{ duration: 0.6, ease: "easeOut" }}
-              className="w-full max-w-2xl mb-6"
+              className="w-full max-w-xl mb-4"
             >
               <div className="rounded-2xl overflow-hidden border-2 border-accent-yellow/60 shadow-2xl bg-black">
                 <video
@@ -187,10 +191,10 @@ export function SlidePublications({
                   loop
                   playsInline
                   preload="metadata"
-                  className="w-full aspect-video bg-black"
+                  className="w-full aspect-video max-h-[38vh] object-contain bg-black"
                 />
               </div>
-              <h2 className="font-serif font-extrabold text-xl sm:text-2xl md:text-3xl mt-5 leading-snug">
+              <h2 className="font-serif font-extrabold text-xl sm:text-2xl mt-3 leading-snug">
                 {publication.title}
               </h2>
             </motion.div>
@@ -235,7 +239,7 @@ export function SlidePublications({
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             transition={{ duration: 0.6, delay: 0.4 }}
-            className="text-xs text-gray-300 font-sans font-medium mb-8 flex items-center gap-2 flex-wrap justify-center"
+            className="text-xs text-gray-300 font-sans font-medium mb-6 flex items-center gap-2 flex-wrap justify-center"
           >
             {publication.publishedAt && <span>{formaterDate(publication.publishedAt)}</span>}
             {publication.authorName && (
@@ -306,30 +310,38 @@ export function SlideGalerie({
   index: number;
 }) {
   if (photos.length === 0) return null;
-  const photo = photos[Math.min(index, photos.length - 1)];
+  const photoIndex = Math.min(index, photos.length - 1);
+  const photo = photos[photoIndex];
 
   return (
-    <section className="relative min-h-[90vh] flex items-center justify-center pt-24 pb-16 overflow-hidden bg-primary-deep text-white">
-      {/* 1. Fond : la photo active en PLEIN ÉCRAN (défilement toutes les 5 s) */}
+    <section className="relative min-h-[90vh] flex items-center justify-center pt-24 pb-24 overflow-hidden bg-primary-deep text-white">
+      {/* 1. Fond : la photo active en PLEIN ÉCRAN — ⭐ V4.63 : toutes les
+            photos sont EMPILÉES et se fondent l'une dans l'autre
+            (transition-opacity continue) — plus aucune rupture sombre
+            entre deux photos. Le voile de lecture n'assombrit plus
+            TOUTE l'image (l.35 % → 10 % au centre) : les photos restent
+            lumineuses et bien visibles (demande du pasteur). */}
       <div className="absolute inset-0 z-0">
-        <motion.div
-          key={photo.id}
-          initial={{ opacity: 0, scale: 1.05 }}
-          animate={{ opacity: 1, scale: 1 }}
-          transition={{ duration: 0.9, ease: "easeOut" }}
-          className="absolute inset-0"
-        >
-          <Image
-            src={photo.imageUrl}
-            alt={photo.titre || photo.legende || "Photo de la galerie du ministère"}
-            fill
-            sizes="100vw"
-            className="object-cover object-center"
-            unoptimized
-          />
-        </motion.div>
-        {/* Dégradé de lecture (texte toujours lisible sur la photo) */}
-        <div className="absolute inset-0 bg-gradient-to-t from-[#1A0826] via-[#1A0826]/35 to-[#1A0826]/60" />
+        {photos.map((p, i) => (
+          <div
+            key={p.id}
+            className={`absolute inset-0 transition-opacity duration-[900ms] ease-in-out ${
+              i === photoIndex ? "opacity-100" : "opacity-0"
+            }`}
+          >
+            <Image
+              src={p.imageUrl}
+              alt={p.titre || p.legende || "Photo de la galerie du ministère"}
+              fill
+              sizes="100vw"
+              className="object-cover object-center"
+              unoptimized
+              loading={i < 5 ? "eager" : "lazy"}
+            />
+          </div>
+        ))}
+        {/* Voile de lecture : renforcé UNIQUEMENT sous les textes */}
+        <div className="absolute inset-0 bg-gradient-to-t from-[#1A0826]/95 via-[#1A0826]/15 to-[#1A0826]/10" />
       </div>
 
       {/* 2. Textes accompagnant la photo (paramétrés au back-office) */}
@@ -357,7 +369,7 @@ export function SlideGalerie({
               initial={{ opacity: 0, y: 20 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.6, ease: "easeOut" }}
-              className="font-serif font-extrabold text-2xl sm:text-3xl md:text-4xl tracking-tight leading-tight mb-4"
+              className="font-serif font-extrabold text-2xl sm:text-3xl md:text-4xl tracking-tight leading-tight mb-4 drop-shadow-[0_2px_6px_rgba(0,0,0,0.55)]"
             >
               {photo.titre}
             </motion.h2>
@@ -426,10 +438,17 @@ export function ControlesHero({
   pages,
   actif,
   onAller,
+  enPause,
+  onBasculerPause,
 }: {
   pages: { cle: string; libelle: string }[];
   actif: number;
   onAller: (index: number) => void;
+  /* ⭐ V4.63 — BOUTON PAUSE/LECTURE du défilement automatique, présent
+     dans la barre de contrôle sur TOUTES les pages du Hero — accueil,
+     annonces, actualités ET galerie (demande du pasteur). */
+  enPause?: boolean;
+  onBasculerPause?: () => void;
 }) {
   if (pages.length <= 1) return null;
   return (
@@ -452,15 +471,37 @@ export function ControlesHero({
         <ChevronRight className="w-5 h-5" />
       </button>
 
-      {/* Points étiquetés */}
-      <div className="absolute bottom-12 left-1/2 -translate-x-1/2 z-20 flex items-center gap-2 px-3 py-2 rounded-full bg-[#1A0826]/70 border border-accent-yellow/30 backdrop-blur-sm">
+      {/* Barre du bas : pause/lecture + pages étiquetées — ⭐ V4.63 :
+          DESCENDUE au plus près du bord (bottom-12 → bottom-3) : elle
+          chevauchait les textes/boutons du héros sur les écrans peu
+          hauts ; légèrement compactée pour tenir sur mobile. */}
+      <div className="absolute bottom-3 left-1/2 -translate-x-1/2 z-20 flex items-center gap-1 px-2 py-1.5 rounded-full bg-[#1A0826]/80 border border-accent-yellow/30 backdrop-blur-sm max-w-[94vw]">
+        {onBasculerPause && (
+          <button
+            type="button"
+            onClick={onBasculerPause}
+            aria-label={
+              enPause
+                ? "Reprendre le défilement automatique du Hero"
+                : "Mettre le défilement automatique du Hero en pause"
+            }
+            title={enPause ? "Reprendre le défilement" : "Mettre en pause"}
+            className="w-7 h-7 mr-1 flex items-center justify-center rounded-full bg-accent-yellow text-primary-deep hover:bg-gold-light transition-colors shrink-0"
+          >
+            {enPause ? (
+              <Play className="w-3.5 h-3.5" fill="currentColor" />
+            ) : (
+              <Pause className="w-3.5 h-3.5" fill="currentColor" />
+            )}
+          </button>
+        )}
         {pages.map((p, i) => (
           <button
             key={p.cle}
             type="button"
             onClick={() => onAller(i)}
             aria-label={`Page Hero : ${p.libelle}`}
-            className={`px-2.5 py-1 rounded-full text-[10px] font-sans font-bold uppercase tracking-wider transition-colors ${
+            className={`px-2 py-1 rounded-full text-[10px] font-sans font-bold uppercase tracking-wider transition-colors ${
               i === actif
                 ? "bg-accent-yellow text-primary-deep"
                 : "text-gray-300 hover:text-accent-yellow"
@@ -539,27 +580,30 @@ export function CommunauteSection({
           </h2>
         </div>
 
-        {/* ── Photo courante (les photos défilent et basculent) ── */}
+        {/* ── Photo courante — ⭐ V4.63 : toutes les photos EMPILÉES avec
+            fondu enchaîné continu (plus de rupture sombre entre deux
+            photos) ── */}
         <div className="relative">
           <div
             className="relative rounded-3xl overflow-hidden shadow-2xl border border-accent-yellow/50 bg-primary-deep"
             style={{ aspectRatio: "16 / 9" }}
           >
-            <motion.div
-              key={photo.id}
-              initial={{ opacity: 0, scale: 1.03 }}
-              animate={{ opacity: 1, scale: 1 }}
-              transition={{ duration: 0.8, ease: "easeOut" }}
-              className="absolute inset-0"
-            >
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src={photo.imageUrl}
-                alt={photo.libelle || "Photo de la communauté"}
-                className="w-full h-full object-cover"
-                loading="lazy"
-              />
-            </motion.div>
+            {photos.map((p, i) => (
+              <div
+                key={p.id}
+                className={`absolute inset-0 transition-opacity duration-[900ms] ease-in-out ${
+                  i === index ? "opacity-100" : "opacity-0"
+                }`}
+              >
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={p.imageUrl}
+                  alt={p.libelle || `Photo de la communauté ${i + 1}`}
+                  className="w-full h-full object-cover"
+                  loading={i < 4 ? "eager" : "lazy"}
+                />
+              </div>
+            ))}
             {/* Dégradé + libellé (titre de la photo) */}
             <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-[#1A0826]/85 via-[#1A0826]/30 to-transparent px-6 pb-5 pt-16">
               {photo.libelle && (

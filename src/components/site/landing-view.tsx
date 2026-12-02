@@ -368,6 +368,11 @@ export function LandingView({
   const [indexActualite, setIndexActualite] = useState(0);
   const [indexGalerie, setIndexGalerie] = useState(0);
   const [pauseHero, setPauseHero] = useState(false);
+  /* ⭐ V4.63 — BOUTON PAUSE/LECTURE : mise en pause MANUELLE du défilement,
+     indépendante du survol/toucher — le bouton est visible dans la barre
+     de contrôle du Hero sur TOUTES ses pages (accueil, annonces,
+     actualités, galerie — demande du pasteur). */
+  const [pauseManuel, setPauseManuel] = useState(false);
 
   const pagesHero = useMemo(() => {
     const pages: { cle: string; libelle: string }[] = [
@@ -389,7 +394,7 @@ export function LandingView({
   // autres pages restent à 14 s. setTimeout (et non setInterval) : le
   // minuteur redémarre à chaque page affichée et à chaque reprise après pause.
   useEffect(() => {
-    if (pauseHero || pagesHero.length <= 1) return;
+    if (pauseHero || pauseManuel || pagesHero.length <= 1) return;
     const dureePage =
       cleActive === "galerie"
         ? 60000
@@ -399,11 +404,11 @@ export function LandingView({
       dureePage
     );
     return () => clearTimeout(t);
-  }, [pauseHero, pagesHero.length, cleActive]);
+  }, [pauseHero, pauseManuel, pagesHero.length, cleActive]);
 
   // Défilement interne des publications (7 s) — Annonces / Actualités.
   useEffect(() => {
-    if (pauseHero) return;
+    if (pauseHero || pauseManuel) return;
     const t = setInterval(() => {
       if (annoncesHero.length > 1) {
         setIndexAnnonce((i) => (i + 1) % annoncesHero.length);
@@ -413,18 +418,18 @@ export function LandingView({
       }
     }, 7000);
     return () => clearInterval(t);
-  }, [pauseHero, annoncesHero.length, actualitesHero.length]);
+  }, [pauseHero, pauseManuel, annoncesHero.length, actualitesHero.length]);
 
   // ⭐ V4.54 — Défilement interne de la GALERIE : UNE PHOTO toutes les
   // 5 SECONDES (directive du pasteur), avec son texte accompagnant.
   useEffect(() => {
-    if (pauseHero || galerieHero.length <= 1) return;
+    if (pauseHero || pauseManuel || galerieHero.length <= 1) return;
     const t = setInterval(
       () => setIndexGalerie((i) => (i + 1) % galerieHero.length),
       5000
     );
     return () => clearInterval(t);
-  }, [pauseHero, galerieHero.length]);
+  }, [pauseHero, pauseManuel, galerieHero.length]);
 
 
   useEffect(() => {
@@ -521,27 +526,34 @@ export function LandingView({
           dynamique : page 1 = le hero actuel (design Win Agro), page 2 =
           les ANNONCES, page 3 = les ACTUALITÉS publiées depuis le
           back-office. Tout défile automatiquement ; flèches + points
-          étiquetés ; pause au survol et au toucher.
+          étiquetés ; pause au survol et au toucher ; ⭐ V4.63 bouton
+          PAUSE/LECTURE + fondu enchaîné sans page blanche.
           ══════════════════════════════════════════════════════════ */}
       <div
-        className="relative"
+        className="relative bg-primary-deep"
         onMouseEnter={() => setPauseHero(true)}
         onMouseLeave={() => setPauseHero(false)}
         onTouchStart={() => setPauseHero(true)}
         onTouchEnd={() => setPauseHero(false)}
         onTouchCancel={() => setPauseHero(false)}
       >
-        <AnimatePresence mode="wait">
+        {/* ⭐ V4.63 — FONDU ENCHAÎNÉ RÉEL (mode popLayout) : la page
+            sortante est sortie du flux par framer-motion et se FOND
+            pendant que la suivante apparaît par-dessus — plus aucune
+            page ivoire/blanche entre deux slides (le « blanc frappant »
+            signalé par le pasteur). Le conteneur est en violet profond :
+            tout l'entre-deux reste dans la charte. */}
+        <AnimatePresence mode="popLayout" initial={false}>
           <motion.div
             key={cleActive}
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            transition={{ duration: 0.55, ease: "easeInOut" }}
+            transition={{ duration: 0.85, ease: "easeInOut" }}
           >
         {/* ── Page 1 : le HERO ACTUEL (conservé à l'identique) ── */}
         {cleActive === "accueil" && (
-      <section className="relative min-h-[90vh] flex items-center justify-center pt-24 pb-16 overflow-hidden bg-primary-deep text-white">
+      <section className="relative min-h-[90vh] flex items-center justify-center pt-24 pb-24 overflow-hidden bg-primary-deep text-white">
         <UpcomingLiveFloat />
 
         {/* 1. Fond : image paramétrable + mesh gradient + halos flottants */}
@@ -633,12 +645,15 @@ export function LandingView({
               initial={{ opacity: 0, y: 20 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.6, delay: 0.6, ease: "easeOut" }}
-              className="text-base sm:text-lg md:text-xl text-gray-200 font-sans leading-relaxed max-w-2xl mb-10"
+              className="text-base sm:text-lg md:text-xl text-gray-200 font-sans leading-relaxed max-w-2xl mb-14"
             >
               <IsololeText>{hero.subtitle}</IsololeText>
             </motion.p>
 
-            {/* CTA shimmer pulsant + liens secondaires */}
+            {/* CTA shimmer pulsant + liens secondaires — ⭐ V4.63 : le bloc
+                est DESCENDU (mb-14 au-dessus) : les trois boutons ne
+                chevauchent plus les textes du héros, et la barre de
+                contrôle du bas a elle-même été descendue. */}
             <motion.div
               initial={{ opacity: 0, y: 20 }}
               animate={{ opacity: 1, y: 0 }}
@@ -705,11 +720,15 @@ export function LandingView({
           </motion.div>
         </AnimatePresence>
 
-        {/* Contrôles des pages du Hero (flèches + points étiquetés) */}
+        {/* Contrôles des pages du Hero (pause/lecture + flèches + points
+            étiquetés — ⭐ V4.63 : le bouton pause/lecture est disponible
+            sur toutes les pages, galerie et héros principal compris) */}
         <ControlesHero
           pages={pagesHero}
           actif={pageHeroSure}
           onAller={setPageHero}
+          enPause={pauseManuel}
+          onBasculerPause={() => setPauseManuel((v) => !v)}
         />
       </div>
 
