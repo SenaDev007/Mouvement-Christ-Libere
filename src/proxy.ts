@@ -16,7 +16,7 @@ const PUBLIC_ADMIN_PATHS = ["/admin/login", "/admin/api/login"];
 // ⭐ V3.74 — /admin/api/demandes : module de réception des serviteurs
 // (garde exigerSession SUPER_ADMIN — 401/403 JSON).
 // ⭐ V3.83 — /admin/api/paiements : configuration des passerelles de
-// paiement FedaPay/Paystack (garde exigerSession SUPER_ADMIN — 401/403 JSON).
+// (garde exigerSession SUPER_ADMIN — 401/403 JSON).
 // ⭐ V3.89 — /admin/api/annonces : registre partagé des annonces du
 // ministère (garde exigerSession SUPER_ADMIN — 401/403 JSON ; mêmes
 // données que le secrétariat, cf. annonces-api.ts).

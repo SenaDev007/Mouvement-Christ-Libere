@@ -320,6 +320,19 @@ export function AnnoncesView({ apiBase, sousTitre }: AnnoncesViewProps) {
   const [form, setForm] = useState({ ...FORM_VIDE });
   const [enregistrement, setEnregistrement] = useState(false);
   const [erreurForm, setErreurForm] = useState("");
+  // ⭐ V4.56 — ÉDITEUR EN ÉTAPES (directive du pasteur : « le formulaire
+  // est trop long, on n'arrive à rien — redispose-le en PAYSAGE, en
+  // ÉTAPES ») : 0 = Type, 1 = Identification, 2 = Rédaction & médias,
+  // 3 = Publication. Le corps du modal scrolle et REMONTE EN HAUT à
+  // chaque étape ; disposition 2 colonnes (paysage).
+  const [etape, setEtape] = useState(0);
+  const refCorps = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    // Chaque changement d'étape remonte le formulaire en haut —
+    // plus jamais un formulaire dont le haut est invisible.
+    if (refCorps.current) refCorps.current.scrollTo({ top: 0 });
+  }, [etape, editeurOuvert]);
 
   const charger = useCallback(async () => {
     setChargement(true);
@@ -352,6 +365,7 @@ export function AnnoncesView({ apiBase, sousTitre }: AnnoncesViewProps) {
     setEditionId(null);
     setForm({ ...FORM_VIDE, type });
     setErreurForm("");
+    setEtape(0);
     setEditeurOuvert(true);
   };
 
@@ -372,11 +386,43 @@ export function AnnoncesView({ apiBase, sousTitre }: AnnoncesViewProps) {
       relayYeshua: false,
     });
     setErreurForm("");
+    // ⭐ V4.56 — en édition, le type est déjà défini : on commence à
+    // l'étape Identification (l'étape Type apparaît cochée).
+    setEtape(1);
     setEditeurOuvert(true);
+  };
+
+  /** ⭐ V4.56 — contrôle par étape avant « Suivant » : message court, sous
+      les yeux du rédacteur — on ne découvre les erreurs qu'à la fin. */
+  const validerEtape = (n: number): string => {
+    if (n === 0 && !editionId && !form.type) return "Choisissez le type de publication.";
+    if (n === 1 && !form.title.trim())
+      return "Le titre est obligatoire — donnez un titre à votre publication.";
+    if (n === 2 && !form.content.trim())
+      return "Le contenu est obligatoire — rédigez le texte complet.";
+    return "";
+  };
+
+  const allerEtapeSuivante = () => {
+    const erreurEtape = validerEtape(etape);
+    if (erreurEtape) {
+      setErreurForm(erreurEtape);
+      return;
+    }
+    setErreurForm("");
+    setEtape(Math.min(3, etape + 1));
   };
 
   const enregistrer = async (e: React.FormEvent) => {
     e.preventDefault();
+    for (const n of [0, 1, 2]) {
+      const erreurEtape = validerEtape(n);
+      if (erreurEtape) {
+        setErreurForm(erreurEtape);
+        setEtape(n);
+        return;
+      }
+    }
     if (!form.title.trim() || !form.content.trim()) return;
 
     setEnregistrement(true);
@@ -728,292 +774,476 @@ export function AnnoncesView({ apiBase, sousTitre }: AnnoncesViewProps) {
         />
       )}
 
-      {/* ── Éditeur (rédaction professionnelle) ── */}
+      {/* ── ⭐ V4.56 — ÉDITEUR EN ÉTAPES (directive du pasteur : « le
+          formulaire est trop long — en PAYSAGE, en ÉTAPES ») :
+          ① Type (annonce = communiqué officiel / actualité = information,
+          compte rendu) → ② Identification → ③ Rédaction & médias →
+          ④ Publication. Disposition paysage (2 colonnes), corps scrollable
+          qui REMONTE en haut à chaque étape. Les champs s'ADAPTENT au
+          type : la catégorie (communiqué officiel) n'existe que pour les
+          ANNONCES ; l'actualité met l'accent sur le chapeau et l'auteur. */}
       {editeurOuvert && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#0B0410]/75 backdrop-blur-sm overflow-y-auto">
-          {/* Fond OPAQUE + bordure or (V3.90) : le modal se détache
-              nettement de l'écran. */}
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-[#0B0410]/75 backdrop-blur-sm">
           <form
             onSubmit={enregistrer}
-            className="bg-white rounded-2xl shadow-2xl border border-[#c9a227]/50 max-w-2xl w-full p-6 space-y-4 my-8"
+            className="bg-white rounded-2xl shadow-2xl border border-[#c9a227]/50 max-w-5xl w-full flex flex-col max-h-[94vh]"
           >
-            <div className="flex items-start justify-between">
-              <h2 className="text-lg font-bold font-serif text-[#1e0f2b]">
-                {editionId
-                  ? "Modifier la publication"
-                  : form.type === "actualite"
-                    ? "Nouvelle actualité"
-                    : "Nouvelle annonce"}
-              </h2>
+            {/* En-tête fixe */}
+            <div className="flex items-center justify-between gap-3 px-5 md:px-6 py-3.5 border-b border-[#c9a227]/30 shrink-0">
+              <div className="min-w-0">
+                <h2 className="text-lg font-bold font-serif text-[#1e0f2b] truncate">
+                  {editionId
+                    ? "Modifier la publication"
+                    : form.type === "actualite"
+                      ? "Nouvelle actualité"
+                      : "Nouvelle annonce"}
+                </h2>
+                <p className="text-[10px] text-[#8a8378]">
+                  {form.type === "actualite"
+                    ? "Informations, nouvelles, comptes rendus de la vie du ministère"
+                    : "Communiqué officiel du Mouvement Christ Libère"}
+                </p>
+              </div>
               <button
                 type="button"
                 onClick={() => setEditeurOuvert(false)}
-                className="w-8 h-8 flex items-center justify-center rounded-lg text-[#8a8378] hover:bg-[#C9A227]/10"
+                className="w-8 h-8 flex items-center justify-center rounded-lg text-[#8a8378] hover:bg-[#C9A227]/10 shrink-0"
                 aria-label="Fermer"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            {/* ── ① Type de publication : Annonce ou Actualité ── */}
-            <div>
-              <label className="block text-xs font-semibold text-[#1e0f2b] mb-1.5">
-                Type de publication *
-              </label>
-              <div className="grid grid-cols-2 gap-2">
-                {TYPES_PUBLICATION.map((t) => {
-                  const IconeType = t.icone;
-                  const actif = form.type === t.valeur;
+            {/* Stepper horizontal */}
+            <div className="px-5 md:px-6 py-2.5 border-b border-[#c9a227]/20 shrink-0 overflow-x-auto">
+              <div className="flex items-center gap-1.5 min-w-max">
+                {[
+                  { n: 0, l: "Type" },
+                  { n: 1, l: "Identification" },
+                  { n: 2, l: "Rédaction" },
+                  { n: 3, l: "Publication" },
+                ].map((e, i) => {
+                  const faite = editionId ? e.n < 1 : e.n < etape;
+                  const active = editionId ? e.n === etape : e.n === etape;
                   return (
-                    <button
-                      key={t.valeur}
-                      type="button"
-                      onClick={() => setForm({ ...form, type: t.valeur })}
-                      className={`flex items-start gap-2.5 px-3 py-3 rounded-xl border-2 text-left transition-all ${
-                        actif
-                          ? "border-[#C9A227] bg-[#C9A227]/5"
-                          : "border-[#c9a227]/30 hover:border-[#c9a227]/60"
-                      }`}
-                    >
-                      <IconeType
-                        className={`w-5 h-5 mt-0.5 shrink-0 ${actif ? "text-[#a3821c]" : "text-[#8a8378]"}`}
-                      />
-                      <span className="min-w-0">
+                    <div key={e.n} className="flex items-center gap-1.5">
+                      {i > 0 && <span className="w-4 h-px bg-[#c9a227]/40" />}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (editionId && e.n === 0) return; // type figé en édition
+                          setEtape(e.n);
+                        }}
+                        className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-bold transition-colors ${
+                          active
+                            ? "bg-[#8C5FA8] text-white"
+                            : faite
+                              ? "bg-[#5B7052]/10 text-[#3f5039]"
+                              : "text-[#8a8378] hover:bg-[#C9A227]/10"
+                        }`}
+                      >
                         <span
-                          className={`block text-sm font-bold ${actif ? "text-[#a3821c]" : "text-[#1e0f2b]"}`}
+                          className={`w-4 h-4 rounded-full inline-flex items-center justify-center text-[9px] ${
+                            active
+                              ? "bg-white/25 text-white"
+                              : faite
+                                ? "bg-[#5B7052] text-white"
+                                : "bg-[#c9a227]/20 text-[#8a8378]"
+                          }`}
                         >
-                          {t.libelle}
+                          {faite ? <Check className="w-2.5 h-2.5" /> : e.n + 1}
                         </span>
-                        <span className="block text-[10px] text-[#8a8378] leading-snug">
-                          {t.description}
-                        </span>
-                      </span>
-                    </button>
+                        {e.l}
+                      </button>
+                    </div>
                   );
                 })}
               </div>
             </div>
 
-            {/* ── ② Titre + chapeau ── */}
-            <div>
-              <label className="block text-xs font-semibold text-[#1e0f2b] mb-1.5">
-                Titre *
-              </label>
-              <input
-                type="text"
-                required
-                value={form.title}
-                onChange={(e) => setForm({ ...form, title: e.target.value })}
-                placeholder="Ex. Live spécial délivrance — vendredi 20 h"
-                className="w-full px-3 py-2 rounded-lg border border-[#c9a227]/50 bg-[#faf6ef] text-sm text-[#1e0f2b] placeholder:text-[#8a8378] outline-none focus:border-[#C9A227] focus:ring-1 focus:ring-[#C9A227]/40"
-              />
-            </div>
-
-            <div>
-              <label className="block text-xs font-semibold text-[#1e0f2b] mb-1.5">
-                Chapeau{" "}
-                <span className="font-normal text-[#8a8378]">
-                  (sous-titre affiché sous le titre)
-                </span>
-              </label>
-              <input
-                type="text"
-                maxLength={300}
-                value={form.lead}
-                onChange={(e) => setForm({ ...form, lead: e.target.value })}
-                placeholder="Une phrase d'accroche qui résume la publication…"
-                className="w-full px-3 py-2 rounded-lg border border-[#c9a227]/50 bg-[#faf6ef] text-sm text-[#1e0f2b] placeholder:text-[#8a8378] outline-none focus:border-[#C9A227] focus:ring-1 focus:ring-[#C9A227]/40"
-              />
-            </div>
-
-            {/* ── ③ Médias : couverture + vidéo (stockage GitHub) ── */}
-            <div className="grid md:grid-cols-2 gap-3">
-              <ChampMedia
-                kind="image"
-                apiBase={apiBase}
-                label="Image de couverture"
-                aide="Affichée dans le Hero, la page publique et le registre — 15 Mo max."
-                accept="image/jpeg,image/png,image/webp,image/gif"
-                valeur={form.imageUrl}
-                onChange={(url) => setForm({ ...form, imageUrl: url })}
-              />
-              <ChampMedia
-                kind="video"
-                apiBase={apiBase}
-                label="Vidéo de la publication"
-                aide="Annonce vidéo : MP4/WebM/MOV — jusqu'à 2 Go (stockage GitHub)."
-                accept="video/mp4,video/webm,video/quicktime,video/x-m4v,video/x-matroska"
-                valeur={form.videoUrl}
-                onChange={(url) => setForm({ ...form, videoUrl: url })}
-              />
-            </div>
-
-            {/* ── ④ Contenu ── */}
-            <div>
-              <label className="block text-xs font-semibold text-[#1e0f2b] mb-1.5">
-                Contenu *
-              </label>
-              <textarea
-                required
-                rows={7}
-                value={form.content}
-                onChange={(e) => setForm({ ...form, content: e.target.value })}
-                placeholder="Rédigez le texte complet de la publication — il sera visible sur la page publique, dans le Hero du site et, si relayée, dans la communauté Yeshua Connect…"
-                className="w-full px-3 py-2 rounded-lg border border-[#c9a227]/50 bg-[#faf6ef] text-sm text-[#1e0f2b] placeholder:text-[#8a8378] resize-none outline-none focus:border-[#C9A227] focus:ring-1 focus:ring-[#C9A227]/40"
-              />
-            </div>
-
-            {/* ── ⑤ Signature + mise en avant ── */}
-            <div className="grid md:grid-cols-2 gap-3">
-              <div>
-                <label className="flex items-center gap-1.5 text-xs font-semibold text-[#1e0f2b] mb-1.5">
-                  <Link2 className="w-3.5 h-3.5 text-[#a3821c]" />
-                  Auteur affiché{" "}
-                  <span className="font-normal text-[#8a8378]">
-                    (ex. Secrétariat, Sœur Afrika)
-                  </span>
-                </label>
-                <input
-                  type="text"
-                  maxLength={80}
-                  value={form.authorName}
-                  onChange={(e) =>
-                    setForm({ ...form, authorName: e.target.value })
-                  }
-                  placeholder="Ex. Secrétariat du Mouvement"
-                  className="w-full px-3 py-2 rounded-lg border border-[#c9a227]/50 bg-[#faf6ef] text-sm text-[#1e0f2b] placeholder:text-[#8a8378] outline-none focus:border-[#C9A227] focus:ring-1 focus:ring-[#C9A227]/40"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-[#1e0f2b] mb-1.5">
-                  Catégorie
-                </label>
-                <div className="grid grid-cols-4 gap-1.5">
-                  {Object.entries(ANNONCE_CATEGORIES).map(([v, c]) => {
-                    const Icone = ICONE_CATEGORIES[v];
-                    const actif = form.category === v;
-                    return (
-                      <button
-                        key={v}
-                        type="button"
-                        title={c.libelle}
-                        onClick={() => setForm({ ...form, category: v })}
-                        className={`flex flex-col items-center gap-1 px-1.5 py-2 rounded-lg border-2 text-[10px] font-semibold transition-all ${
-                          actif
-                            ? "border-[#C9A227] bg-[#C9A227]/5 text-[#a3821c]"
-                            : "border-[#c9a227]/30 text-[#8a8378] hover:border-[#c9a227]/60"
-                        }`}
-                      >
-                        {Icone && <Icone className="w-3.5 h-3.5" />}
-                        {c.libelle.split(" ")[0]}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            </div>
-
-            <div className="space-y-2.5">
-              <label className="flex items-center gap-3 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={form.isFeatured}
-                  onChange={(e) =>
-                    setForm({ ...form, isFeatured: e.target.checked })
-                  }
-                  className="w-4 h-4 accent-[#C9A227]"
-                />
-                <span className="text-xs font-semibold text-[#1e0f2b] inline-flex items-center gap-1.5">
-                  <Star className="w-3.5 h-3.5 text-[#C9A227]" fill="currentColor" />
-                  À la une
-                  <span className="text-[#8a8378] font-normal">
-                    (passe en tête du défilement du Hero sur la page d&apos;accueil)
-                  </span>
-                </span>
-              </label>
-
-              <label className="flex items-center gap-3 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={form.isPublished}
-                  onChange={(e) =>
-                    setForm({
-                      ...form,
-                      isPublished: e.target.checked,
-                      // Publication immédiate = pas de planification.
-                      publishAt: e.target.checked ? "" : form.publishAt,
-                    })
-                  }
-                  className="w-4 h-4 accent-[#C9A227]"
-                />
-                <span className="text-xs font-semibold text-[#1e0f2b]">
-                  Publier immédiatement
-                  <span className="text-[#8a8378] font-normal">
-                    {" "}
-                    (sinon : enregistrer comme brouillon)
-                  </span>
-                </span>
-              </label>
-
-              {/* ⭐ V3.67 — Programmation de la publication */}
-              {!form.isPublished && (
-                <div className="px-3 py-2.5 rounded-lg border border-[#8C5FA8]/25 bg-[#8C5FA8]/5">
-                  <label className="flex items-center gap-2 text-xs font-semibold text-[#6b4480] mb-1.5">
-                    <Clock className="w-3.5 h-3.5" />
-                    Programmer la publication (facultatif)
+            {/* Corps scrollable — remonter en haut à chaque étape */}
+            <div ref={refCorps} className="flex-1 overflow-y-auto px-5 md:px-6 py-4 space-y-4">
+              {/* ══ ÉTAPE 0 — TYPE ══ */}
+              {etape === 0 && !editionId && (
+                <div>
+                  <label className="block text-xs font-semibold text-[#1e0f2b] mb-2">
+                    Que voulez-vous publier ?
                   </label>
-                  <input
-                    type="datetime-local"
-                    value={form.publishAt}
-                    onChange={(e) =>
-                      setForm({ ...form, publishAt: e.target.value })
-                    }
-                    className="w-full px-3 py-2 rounded-lg border border-[#c9a227]/50 bg-[#faf6ef] text-sm text-[#1e0f2b] outline-none focus:border-[#C9A227] focus:ring-1 focus:ring-[#C9A227]/40 [color-scheme:dark]"
-                  />
-                  <p className="text-[10px] text-[#8a8378] mt-1">
-                    À l&apos;heure indiquée, la publication passera
-                    automatiquement en « Publiée » — elle défilera alors dans
-                    le Hero du site et apparaîtra sur la page publique, sans
-                    action de votre part.
-                  </p>
+                  <div className="grid sm:grid-cols-2 gap-3">
+                    {TYPES_PUBLICATION.map((t) => {
+                      const IconeType = t.icone;
+                      const actif = form.type === t.valeur;
+                      const exemple =
+                        t.valeur === "annonce"
+                          ? "Ex. Live spécial délivrance vendredi 20 h — venue, affluence, consignes."
+                          : "Ex. Compte rendu du séminaire de samedi — nouvelles, photos, témoignages.";
+                      return (
+                        <button
+                          key={t.valeur}
+                          type="button"
+                          onClick={() =>
+                            setForm({
+                              ...form,
+                              type: t.valeur,
+                              // L'actualité n'a pas de catégorie officielle :
+                              // information générique (différenciation V4.56).
+                              category:
+                                t.valeur === "actualite"
+                                  ? "generale"
+                                  : form.category,
+                              // Auteur par défaut de la rédaction actualité.
+                              authorName:
+                                t.valeur === "actualite" && !form.authorName
+                                  ? "Secrétariat du Mouvement"
+                                  : form.authorName,
+                            })
+                          }
+                          className={`flex items-start gap-3 px-4 py-4 rounded-xl border-2 text-left transition-all ${
+                            actif
+                              ? "border-[#C9A227] bg-[#C9A227]/5"
+                              : "border-[#c9a227]/30 hover:border-[#c9a227]/60"
+                          }`}
+                        >
+                          <IconeType
+                            className={`w-6 h-6 mt-0.5 shrink-0 ${actif ? "text-[#a3821c]" : "text-[#8a8378]"}`}
+                          />
+                          <span className="min-w-0">
+                            <span
+                              className={`block text-base font-bold ${actif ? "text-[#a3821c]" : "text-[#1e0f2b]"}`}
+                            >
+                              {t.libelle}
+                            </span>
+                            <span className="block text-[11px] text-[#8a8378] leading-snug mt-1">
+                              {t.description}
+                            </span>
+                            <span className="block text-[10px] text-[#8a8378]/80 italic mt-1.5">
+                              {exemple}
+                            </span>
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+              {etape === 0 && editionId && (
+                <p className="text-xs text-[#8a8378]">
+                  Type figé en édition : {form.type === "actualite" ? "Actualité" : "Annonce"}.
+                </p>
+              )}
+
+              {/* ══ ÉTAPE 1 — IDENTIFICATION (paysage : 2 colonnes) ══ */}
+              {etape === 1 && (
+                <div className="grid md:grid-cols-2 gap-4">
+                  <div className="space-y-4">
+                    <div>
+                      <label className="block text-xs font-semibold text-[#1e0f2b] mb-1.5">
+                        Titre *
+                      </label>
+                      <input
+                        type="text"
+                        required
+                        value={form.title}
+                        onChange={(e) => setForm({ ...form, title: e.target.value })}
+                        placeholder={
+                          form.type === "actualite"
+                            ? "Ex. Le séminaire de délivrance a réuni 300 âmes"
+                            : "Ex. Live spécial délivrance — vendredi 20 h"
+                        }
+                        className="w-full px-3 py-2 rounded-lg border border-[#c9a227]/50 bg-[#faf6ef] text-sm text-[#1e0f2b] placeholder:text-[#8a8378] outline-none focus:border-[#C9A227] focus:ring-1 focus:ring-[#C9A227]/40"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-semibold text-[#1e0f2b] mb-1.5">
+                        {form.type === "actualite" ? "Chapeau (accroche) " : "Chapeau "}
+                        <span className="font-normal text-[#8a8378]">
+                          {form.type === "actualite"
+                            ? "(une phrase qui résume la nouvelle — affichée sous le titre)"
+                            : "(facultatif — sous-titre affiché sous le titre)"}
+                        </span>
+                      </label>
+                      <input
+                        type="text"
+                        maxLength={300}
+                        value={form.lead}
+                        onChange={(e) => setForm({ ...form, lead: e.target.value })}
+                        placeholder="Une phrase d'accroche qui résume la publication…"
+                        className="w-full px-3 py-2 rounded-lg border border-[#c9a227]/50 bg-[#faf6ef] text-sm text-[#1e0f2b] placeholder:text-[#8a8378] outline-none focus:border-[#C9A227] focus:ring-1 focus:ring-[#C9A227]/40"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="space-y-4">
+                    {/* ⭐ V4.56 — LA CATÉGORIE n'existe que pour les ANNONCES
+                        (communiqué officiel) : une actualité est une
+                        information générique, sans catégorie. */}
+                    {form.type === "annonce" ? (
+                      <div>
+                        <label className="block text-xs font-semibold text-[#1e0f2b] mb-1.5">
+                          Catégorie du communiqué
+                        </label>
+                        <div className="grid grid-cols-4 gap-1.5">
+                          {Object.entries(ANNONCE_CATEGORIES).map(([v, c]) => {
+                            const Icone = ICONE_CATEGORIES[v];
+                            const actif = form.category === v;
+                            return (
+                              <button
+                                key={v}
+                                type="button"
+                                title={c.libelle}
+                                onClick={() => setForm({ ...form, category: v })}
+                                className={`flex flex-col items-center gap-1 px-1.5 py-2.5 rounded-lg border-2 text-[10px] font-semibold transition-all ${
+                                  actif
+                                    ? "border-[#C9A227] bg-[#C9A227]/5 text-[#a3821c]"
+                                    : "border-[#c9a227]/30 text-[#8a8378] hover:border-[#c9a227]/60"
+                                }`}
+                              >
+                                {Icone && <Icone className="w-3.5 h-3.5" />}
+                                {c.libelle.split(" ")[0]}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="px-3 py-2.5 rounded-lg border border-[#8C5FA8]/25 bg-[#8C5FA8]/5">
+                        <p className="text-[11px] text-[#6b4480] leading-relaxed">
+                          <span className="font-bold">Actualité</span> — information,
+                          nouvelle ou compte rendu : pas de catégorie officielle
+                          (contrairement aux annonces).
+                        </p>
+                      </div>
+                    )}
+                    <div>
+                      <label className="flex items-center gap-1.5 text-xs font-semibold text-[#1e0f2b] mb-1.5">
+                        <Link2 className="w-3.5 h-3.5 text-[#a3821c]" />
+                        Auteur affiché{" "}
+                        <span className="font-normal text-[#8a8378]">
+                          (ex. Secrétariat, Sœur Afrika)
+                        </span>
+                      </label>
+                      <input
+                        type="text"
+                        maxLength={80}
+                        value={form.authorName}
+                        onChange={(e) =>
+                          setForm({ ...form, authorName: e.target.value })
+                        }
+                        placeholder="Ex. Secrétariat du Mouvement"
+                        className="w-full px-3 py-2 rounded-lg border border-[#c9a227]/50 bg-[#faf6ef] text-sm text-[#1e0f2b] placeholder:text-[#8a8378] outline-none focus:border-[#C9A227] focus:ring-1 focus:ring-[#C9A227]/40"
+                      />
+                    </div>
+                  </div>
                 </div>
               )}
 
-              <label className="flex items-center gap-3 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={form.relayYeshua}
-                  onChange={(e) => setForm({ ...form, relayYeshua: e.target.checked })}
-                  className="w-4 h-4 accent-[#8C5FA8]"
-                />
-                <span className="text-xs font-semibold text-[#1e0f2b]">
-                  Relayer dans Yeshua Connect
-                  <span className="text-[#8a8378] font-normal">
-                    {" "}
-                    (canal d&apos;annonces — toute la communauté)
-                  </span>
-                </span>
-              </label>
+              {/* ══ ÉTAPE 2 — RÉDACTION & MÉDIAS (paysage : 2 colonnes) ══ */}
+              {etape === 2 && (
+                <div className="grid md:grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-xs font-semibold text-[#1e0f2b] mb-1.5">
+                      {form.type === "actualite"
+                        ? "La nouvelle, le compte rendu *"
+                        : "Le communiqué complet *"}
+                    </label>
+                    <textarea
+                      required
+                      rows={14}
+                      value={form.content}
+                      onChange={(e) => setForm({ ...form, content: e.target.value })}
+                      placeholder={
+                        form.type === "actualite"
+                          ? "Racontez la nouvelle : ce qui s'est passé, quand, avec qui… le compte rendu complet de l'événement…"
+                          : "Rédigez le texte complet du communiqué officiel — il sera visible sur la page publique, dans le Hero du site et, si relayée, dans la communauté Yeshua Connect…"
+                      }
+                      className="w-full px-3 py-2 rounded-lg border border-[#c9a227]/50 bg-[#faf6ef] text-sm text-[#1e0f2b] placeholder:text-[#8a8378] resize-none outline-none focus:border-[#C9A227] focus:ring-1 focus:ring-[#C9A227]/40"
+                    />
+                  </div>
+                  <div className="space-y-3">
+                    <ChampMedia
+                      kind="image"
+                      apiBase={apiBase}
+                      label={
+                        form.type === "actualite"
+                          ? "Photo (compte rendu)"
+                          : "Image de couverture"
+                      }
+                      aide="Affichée dans le Hero, la page publique et le registre — 15 Mo max."
+                      accept="image/jpeg,image/png,image/webp,image/gif"
+                      valeur={form.imageUrl}
+                      onChange={(url) => setForm({ ...form, imageUrl: url })}
+                    />
+                    <ChampMedia
+                      kind="video"
+                      apiBase={apiBase}
+                      label={
+                        form.type === "actualite"
+                          ? "Reportage vidéo (facultatif)"
+                          : "Vidéo de la publication"
+                      }
+                      aide="MP4/WebM/MOV — jusqu'à 2 Go (stockage GitHub)."
+                      accept="video/mp4,video/webm,video/quicktime,video/x-m4v,video/x-matroska"
+                      valeur={form.videoUrl}
+                      onChange={(url) => setForm({ ...form, videoUrl: url })}
+                    />
+                  </div>
+                </div>
+              )}
+
+              {/* ══ ÉTAPE 3 — PUBLICATION ══ */}
+              {etape === 3 && (
+                <div className="space-y-2.5">
+                  <label className="flex items-center gap-3 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={form.isFeatured}
+                      onChange={(e) =>
+                        setForm({ ...form, isFeatured: e.target.checked })
+                      }
+                      className="w-4 h-4 accent-[#C9A227]"
+                    />
+                    <span className="text-xs font-semibold text-[#1e0f2b] inline-flex items-center gap-1.5">
+                      <Star className="w-3.5 h-3.5 text-[#C9A227]" fill="currentColor" />
+                      À la une
+                      <span className="text-[#8a8378] font-normal">
+                        (passe en tête du défilement du Hero sur la page d&apos;accueil)
+                      </span>
+                    </span>
+                  </label>
+
+                  <label className="flex items-center gap-3 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={form.isPublished}
+                      onChange={(e) =>
+                        setForm({
+                          ...form,
+                          isPublished: e.target.checked,
+                          publishAt: e.target.checked ? "" : form.publishAt,
+                        })
+                      }
+                      className="w-4 h-4 accent-[#C9A227]"
+                    />
+                    <span className="text-xs font-semibold text-[#1e0f2b]">
+                      Publier immédiatement
+                      <span className="text-[#8a8378] font-normal">
+                        {" "}
+                        (sinon : enregistrer comme brouillon)
+                      </span>
+                    </span>
+                  </label>
+
+                  {!form.isPublished && (
+                    <div className="px-3 py-2.5 rounded-lg border border-[#8C5FA8]/25 bg-[#8C5FA8]/5">
+                      <label className="flex items-center gap-2 text-xs font-semibold text-[#6b4480] mb-1.5">
+                        <Clock className="w-3.5 h-3.5" />
+                        Programmer la publication (facultatif)
+                      </label>
+                      <input
+                        type="datetime-local"
+                        value={form.publishAt}
+                        onChange={(e) =>
+                          setForm({ ...form, publishAt: e.target.value })
+                        }
+                        className="w-full px-3 py-2 rounded-lg border border-[#c9a227]/50 bg-[#faf6ef] text-sm text-[#1e0f2b] outline-none focus:border-[#C9A227] focus:ring-1 focus:ring-[#C9A227]/40 [color-scheme:dark]"
+                      />
+                      <p className="text-[10px] text-[#8a8378] mt-1">
+                        À l&apos;heure indiquée, la publication passera
+                        automatiquement en « Publiée » — elle défilera alors dans
+                        le Hero du site et apparaîtra sur la page publique, sans
+                        action de votre part.
+                      </p>
+                    </div>
+                  )}
+
+                  <label className="flex items-center gap-3 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={form.relayYeshua}
+                      onChange={(e) => setForm({ ...form, relayYeshua: e.target.checked })}
+                      className="w-4 h-4 accent-[#8C5FA8]"
+                    />
+                    <span className="text-xs font-semibold text-[#1e0f2b]">
+                      {form.type === "actualite"
+                        ? "Partager la nouvelle dans Yeshua Connect"
+                        : "Relayer dans Yeshua Connect"}
+                      <span className="text-[#8a8378] font-normal">
+                        {" "}
+                        (canal d&apos;annonces — toute la communauté)
+                      </span>
+                    </span>
+                  </label>
+
+                  {/* Récapitulatif avant enregistrement */}
+                  <div className="mt-3 px-3.5 py-3 rounded-xl bg-[#FAF6EF] border border-[#c9a227]/30">
+                    <p className="text-[10px] font-bold text-[#a3821c] uppercase tracking-wider mb-1.5">
+                      Récapitulatif
+                    </p>
+                    <p className="text-xs text-[#1e0f2b] font-semibold truncate">
+                      {form.title || "—"}
+                    </p>
+                    <p className="text-[10px] text-[#8a8378] mt-1">
+                      {form.type === "actualite" ? "Actualité" : "Annonce"} ·{" "}
+                      {form.content?.length || 0} caractères ·{" "}
+                      {form.imageUrl ? "avec photo" : "sans photo"}
+                      {form.videoUrl ? " · avec vidéo" : ""}
+                    </p>
+                  </div>
+                </div>
+              )}
+
+              {erreurForm && (
+                <p className="text-xs text-[#c05a3c] flex items-center gap-1.5">
+                  <AlertCircle className="w-3.5 h-3.5" />
+                  {erreurForm}
+                </p>
+              )}
             </div>
 
-            {erreurForm && <p className="text-xs text-[#c05a3c]">{erreurForm}</p>}
+            {/* Pied fixe : navigation entre étapes */}
+            <div className="flex items-center justify-between gap-2 px-5 md:px-6 py-3.5 border-t border-[#c9a227]/30 shrink-0">
+              {etape > (editionId ? 1 : 0) ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setErreurForm("");
+                    setEtape(etape - 1);
+                  }}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm text-[#8a8378] hover:text-[#1e0f2b] hover:bg-[#C9A227]/10 transition-colors"
+                >
+                  ← Retour
+                </button>
+              ) : (
+                <span />
+              )}
 
-            <div className="flex justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => setEditeurOuvert(false)}
-                className="px-4 py-2 rounded-lg text-sm text-[#8a8378] hover:text-[#1e0f2b]"
-              >
-                Annuler
-              </button>
-              <button
-                type="submit"
-                disabled={enregistrement}
-                className="inline-flex items-center gap-2 px-5 py-2 rounded-lg bg-white text-[#1e0f2b] text-sm font-semibold hover:bg-[#4E2268] transition-colors disabled:opacity-50"
-              >
-                {enregistrement && <Loader2 className="w-4 h-4 animate-spin" />}
-                {editionId ? "Enregistrer" : "Créer la publication"}
-              </button>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setEditeurOuvert(false)}
+                  className="px-4 py-2 rounded-lg text-sm text-[#8a8378] hover:text-[#1e0f2b]"
+                >
+                  Annuler
+                </button>
+                {etape < 3 ? (
+                  <button
+                    type="button"
+                    onClick={allerEtapeSuivante}
+                    className="inline-flex items-center gap-2 px-5 py-2 rounded-lg bg-[#8C5FA8] text-white text-sm font-semibold hover:bg-[#6B4480] transition-colors"
+                  >
+                    Suivant →
+                  </button>
+                ) : (
+                  <button
+                    type="submit"
+                    disabled={enregistrement}
+                    className="inline-flex items-center gap-2 px-5 py-2 rounded-lg bg-white text-[#1e0f2b] text-sm font-semibold hover:bg-[#4E2268] hover:text-white transition-colors disabled:opacity-50"
+                  >
+                    {enregistrement && <Loader2 className="w-4 h-4 animate-spin" />}
+                    {editionId ? "Enregistrer" : "Créer la publication"}
+                  </button>
+                )}
+              </div>
             </div>
           </form>
         </div>

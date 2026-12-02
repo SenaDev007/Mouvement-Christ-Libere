@@ -1485,16 +1485,6 @@ function TransactionsContenu() {
                 </p>
                 <div className="flex flex-wrap gap-x-4 gap-y-1 text-[#1e0f2b]/80">
                   <span>
-                    Passerelle :{" "}
-                    <b>
-                      {details.don.provider === "fedapay"
-                        ? "FedaPay"
-                        : details.don.provider === "paystack"
-                          ? "Paystack"
-                          : "—"}
-                    </b>
-                  </span>
-                  <span>
                     Statut :{" "}
                     <b>
                       {details.don.statut === "approved"

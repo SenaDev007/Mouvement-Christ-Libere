@@ -110,7 +110,6 @@ const NAV_SECTIONS = [
       // finances). Remplacé par le module de RÉCEPTION des demandes
       // transmises par la secrétaire (validation → notification).
       { label: "Demandes reçues", href: "/admin/demandes", icon: Inbox },
-      { label: "Dons", href: "/admin/donations", icon: Heart },
       // ⭐ V4.54 — Paramètres du site : contacts de don éditables (Sœur
       // Reine / Sœur Afrika — les numéros ne sont plus codés en dur).
       { label: "Paramètres dons", href: "/admin/parametres", icon: Settings },

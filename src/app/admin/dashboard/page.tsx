@@ -12,10 +12,12 @@ export const maxDuration = 30; // Timeout 30s (Vercel serverless)
 async function getStats() {
   const [
     servants, biographies, testimonies, teachings, videos, channels,
-    donations, liveStreams, pendingTestimonies,
+    // ⭐ V4.56 — module Dons supprimé (directive du pasteur) : plus de
+    // compteurs de donations au dashboard.
+    liveStreams, pendingTestimonies,
     meetingTransmises,
     afrikaServant, kongoServant,
-    totalDonations, totalViews,
+    totalViews,
     recentTestimonies, recentMeetingRequests, upcomingLives,
   ] = await Promise.all([
     db.servant.count(),
@@ -24,7 +26,6 @@ async function getStats() {
     db.teaching.count(),
     db.video.count(),
     db.channel.count(),
-    db.donation.count(),
     db.liveStream.count(),
     db.testimony.count({ where: { status: "TO_DISCERN" } }),
     // ⭐ V3.74 — « Demandes de contact » remplacées par les demandes de
@@ -32,7 +33,6 @@ async function getStats() {
     db.meetingRequest.count({ where: { status: "TRANSMISE" } }),
     db.servant.findFirst({ where: { code: "afrika" }, include: { _count: { select: { videos: true, testimonies: true, teachings: true } } } }),
     db.servant.findFirst({ where: { code: "kongo" }, include: { _count: { select: { videos: true, testimonies: true, teachings: true } } } }),
-    db.donation.aggregate({ _sum: { amount: true } }),
     db.video.aggregate({ _sum: { views: true } }),
     db.testimony.findMany({ take: 5, orderBy: { createdAt: "desc" }, include: { servant: true } }),
     db.meetingRequest.findMany({
@@ -46,8 +46,7 @@ async function getStats() {
 
   return {
     servants, biographies, testimonies, teachings, videos, channels,
-    donations, liveStreams, pendingTestimonies, meetingTransmises,
-    totalDonationsAmount: totalDonations._sum.amount || 0,
+    liveStreams, pendingTestimonies, meetingTransmises,
     totalViews: totalViews._sum.views || 0,
     afrika: afrikaServant,
     kongo: kongoServant,
@@ -69,7 +68,6 @@ export default async function AdminDashboardPage() {
     { label: "Témoignages", value: stats.testimonies, icon: FileText, href: "/admin/testimonies", color: "from-[#8C5FA8] to-[#6B4480]", bg: "bg-[#8C5FA8]/10", badge: stats.pendingTestimonies > 0 ? `${stats.pendingTestimonies} à discerner` : null },
     { label: "Enseignements", value: stats.teachings, icon: BookOpen, href: "/admin/teachings", color: "from-[#5B7052] to-[#3F5039]", bg: "bg-[#5B7052]/10" },
     { label: "Vidéos", value: stats.videos, icon: Video, href: "/admin/videos", color: "from-[#C9A227] to-[#A3821C]", bg: "bg-[#C9A227]/10", sub: `${stats.totalViews.toLocaleString("fr-FR")} vues` },
-    { label: "Dons", value: stats.donations, icon: Heart, href: "/admin/donations", color: "from-[#8C5FA8] to-[#6B4480]", bg: "bg-[#8C5FA8]/10", sub: `${stats.totalDonationsAmount.toFixed(0)} €` },
     { label: "Demandes reçues", value: stats.meetingTransmises, icon: Inbox, href: "/admin/demandes", color: "from-[#5B7052] to-[#3F5039]", bg: "bg-[#5B7052]/10", sub: "transmises par le secrétariat" },
   ];
 

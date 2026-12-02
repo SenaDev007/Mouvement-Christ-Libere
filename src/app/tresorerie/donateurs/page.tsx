@@ -28,7 +28,7 @@ import {
   HeartHandshake,
   Mail,
   MessageSquare,
-  Globe,
+
   ChevronDown,
   ChevronUp,
   CalendarDays,
@@ -378,16 +378,6 @@ export default function TresorerieDonateursPage() {
                             </p>
                           </div>
                           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[10px] text-[#8a8378]">
-                            {don.enLigne && (
-                              <span className="inline-flex items-center gap-1 text-[#6b4480]">
-                                <Globe className="w-3 h-3" />
-                                {don.provider === "fedapay"
-                                  ? "FedaPay"
-                                  : don.provider === "paystack"
-                                    ? "Paystack"
-                                    : "En ligne"}
-                              </span>
-                            )}
                             {don.reference && <span>réf. {don.reference}</span>}
                           </div>
                           {don.message && (

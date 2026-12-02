@@ -53,7 +53,14 @@
     "src/app/admin/layout.tsx",
     "src/app/secretariat/layout.tsx",
     "src/app/tresorerie/layout.tsx",
-    "src/proxy.ts"
+    "src/proxy.ts",
+    "src/app/admin/lives/page.tsx",
+    "src/components/admin/live-studio-client.tsx",
+    "src/components/admin/stream-config-client.tsx",
+    "src/app/admin/dashboard/page.tsx",
+    "src/app/tresorerie/transactions/page.tsx",
+    "src/app/tresorerie/donateurs/page.tsx",
+    "src/app/app/contribuer/page.tsx"
   ],
   "exclude": [
     "node_modules",
