@@ -64,6 +64,30 @@ function validerContacts(brut: unknown): ContactsDon | null {
   return reine && afrika ? { reine, afrika } : null;
 }
 
+/**
+ * ⭐ V4.74 — CORRECTIF « Affiche invalide — URL interne attendue » :
+ * V4.71 a migré l'upload vers le stockage GitHub du ministère, qui
+ * renvoie des URL COMPLÈTES (raw.githubusercontent.com via Contents API
+ * ≤ 50 Mo, github.com/…/releases/download/… via Release assets au-delà)
+ * — mais ce PATCH exigeait encore une URL interne « /… » : chaque
+ * remplacement d'affiche était rejeté avec « Affiche invalide ». Sont
+ * désormais acceptées :
+ *   · « /… » — URL interne (repli officiel du dépôt, proxys) ;
+ *   · https://raw.githubusercontent.com/… — stockage GitHub repo ;
+ *   · https://github.com/…/releases/download/… — stockage GitHub release.
+ */
+function estUrlAfficheValide(url: string): boolean {
+  if (url.startsWith("/")) return true;
+  if (url.startsWith("https://raw.githubusercontent.com/")) return true;
+  if (
+    url.startsWith("https://github.com/") &&
+    url.includes("/releases/download/")
+  ) {
+    return true;
+  }
+  return false;
+}
+
 export async function GET(request: NextRequest) {
   const garde = exigerSession(request, ROLES_ADMIN_PARAMETRES);
   if ("reponse" in garde) return garde.reponse;
@@ -106,11 +130,11 @@ export async function PATCH(request: NextRequest) {
       typeof body?.afficheDonationUrl === "string"
         ? body.afficheDonationUrl.trim()
         : undefined;
-    if (afficheUrlBrute !== undefined && !afficheUrlBrute.startsWith("/")) {
+    if (afficheUrlBrute !== undefined && !estUrlAfficheValide(afficheUrlBrute)) {
       return NextResponse.json(
         {
           error:
-            "Affiche invalide — uploadez d'abord la nouvelle affiche (URL interne attendue).",
+            "Affiche invalide — uploadez d'abord la nouvelle affiche depuis le bouton « Remplacer l'affiche » puis enregistrez.",
         },
         { status: 400 }
       );
