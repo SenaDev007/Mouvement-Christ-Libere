@@ -270,6 +270,119 @@ export async function uploadToGithubRelease(
   };
 }
 
+// ─────────────────────────────────────────────────────────────────────
+// ⭐ V4.71 — GITHUB RELEASES EN STREAMING (mémoire constante, ≤ 2 Go)
+// ─────────────────────────────────────────────────────────────────────
+// uploadToGithubRelease ci-dessus charge le Buffer COMPLET en mémoire :
+// OK jusqu'à ~200 Mo sur une fonction serverless, impossible au-delà.
+// Cette variante transmet un ReadableStream DIRECTEMENT à l'API d'upload
+// d'asset (fetch duplex:"half" + Content-Length connu) — le fichier ne
+// transite JAMAIS en entier en mémoire. Utilisée par le transfert
+// R2 → GitHub des replays lourds et par la migration automatique.
+
+export async function uploadToGithubReleaseStream(
+  flux: ReadableStream<Uint8Array>,
+  taille: number,
+  type: MediaType,
+  filename: string,
+  subType: string | null = null
+): Promise<ResultatUpload> {
+  const config = getConfig();
+  if (!config) throw new Error("GITHUB_STORAGE_TOKEN n'est pas configuré.");
+  if (taille <= 0) throw new Error("Taille nulle : objet source vide ou introuvable.");
+  if (taille > 2 * 1024 * 1024 * 1024) {
+    throw new Error(
+      `Fichier de ${(taille / 1024 / 1024 / 1024).toFixed(2)} Go : au-delà du plafond GitHub Releases de 2 Go par fichier.`
+    );
+  }
+
+  const now = new Date();
+  const dateStr = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, "0")}${String(now.getDate()).padStart(2, "0")}`;
+  const nomNettoye = filename
+    .replace(/[^a-zA-Z0-9._-]/g, "-")
+    .replace(/-+/g, "-")
+    .replace(/^-|-$/g, "");
+
+  // Tag unique : storage-videos-20261203-1733200000
+  const tag = `storage-${type}-${dateStr}-${Date.now()}`;
+
+  // ① Créer la release (mêmes réglages que uploadToGithubRelease)
+  const releaseRes = await fetch(
+    `${GITHUB_API}/repos/${config.owner}/${config.repo}/releases`,
+    {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${config.token}`,
+        Accept: "application/vnd.github+json",
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        tag_name: tag,
+        name: `[${type}${subType ? "/" + subType : ""}] ${nomNettoye}`,
+        body: `Fichier stocké automatiquement par le back-office (transfert streamé).\nType: ${type}\nSous-type: ${subType || "aucun"}\nTaille: ${(taille / 1024 / 1024).toFixed(2)} Mo\nDate: ${now.toISOString()}`,
+        draft: false,
+        prerelease: false,
+      }),
+    }
+  );
+
+  if (!releaseRes.ok) {
+    const errBody = await releaseRes.text().catch(() => "");
+    throw new Error(`GitHub release create échec (HTTP ${releaseRes.status}) : ${errBody.slice(0, 300)}`);
+  }
+
+  const release = (await releaseRes.json()) as {
+    id: number;
+    upload_url: string;
+  };
+
+  // ② Upload de l'asset EN STREAMING — Content-Length exact (issu du HEAD
+  // de l'objet source) exigé par GitHub ; duplex:"half" requis par undici
+  // dès que le body est un ReadableStream (absent des types DOM → cast).
+  const uploadUrl = release.upload_url.replace(
+    /\{\?name,label\}/,
+    `?name=${encodeURIComponent(nomNettoye)}`
+  );
+
+  const assetRes = await fetch(uploadUrl, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${config.token}`,
+      Accept: "application/vnd.github+json",
+      "Content-Type": "application/octet-stream",
+      "Content-Length": taille.toString(),
+    },
+    body: flux,
+    duplex: "half",
+  } as RequestInit & { duplex: "half" });
+
+  if (!assetRes.ok) {
+    const errBody = await assetRes.text().catch(() => "");
+    // Supprimer la release créée si l'upload échoue
+    await fetch(
+      `${GITHUB_API}/repos/${config.owner}/${config.repo}/releases/${release.id}`,
+      { method: "DELETE", headers: { Authorization: `Bearer ${config.token}`, Accept: "application/vnd.github+json" } }
+    ).catch(() => {});
+    throw new Error(`GitHub release upload streamé échec (HTTP ${assetRes.status}) : ${errBody.slice(0, 300)}`);
+  }
+
+  const asset = (await assetRes.json()) as {
+    browser_download_url: string;
+  };
+
+  console.log(
+    `[github-storage] Release upload STREAMÉ OK : ${tag}/${nomNettoye} (${(taille / 1024 / 1024).toFixed(2)} Mo)`
+  );
+
+  return {
+    url: asset.browser_download_url,
+    path: tag,
+    sha: tag,
+    size: taille,
+    storage: "release",
+  };
+}
+
 /**
  * Supprime une release GitHub (et son tag) par son tag.
  */

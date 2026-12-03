@@ -63,7 +63,7 @@ import {
 // envoi par morceaux vers /admin/api/videos/upload (init/chunk/finish) —
 // la vidéo est publiée dans GitHub (Contents ≤ 50 Mo / Releases ≤ 200 Mo)
 // dès l'envoi ; plus de R2 ni de transfert arrière-plan.
-import { envoyerMediaMorceaux } from "@/lib/staff-space/upload-chunks-client";
+import { envoyerMediaFichier } from "@/lib/staff-space/upload-chunks-client";
 
 type VideoWithServant = Video & { servant: Servant };
 
@@ -2257,7 +2257,7 @@ function NewVideoModal({ open, onClose, servants, preselectedServantCode, editVi
         // GitHub du ministère — Contents ≤ 50 Mo, GitHub RELEASES au-delà
         // (jusqu'à 200 Mo). L'URL renvoyée est déjà celle du stockage
         // GitHub : plus de R2, plus de transfert arrière-plan silencieux.
-        const media = await envoyerMediaMorceaux({
+        const media = await envoyerMediaFichier({
           apiBase: "/admin/api/videos/upload",
           fichier,
           kind: "video",

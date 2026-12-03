@@ -1,8 +1,13 @@
-import { NextRequest, NextResponse } from "next/server";
+import { NextRequest, NextResponse, after } from "next/server";
 import { db } from "@/lib/db";
 import { cookies } from "next/headers";
 import { verifySessionToken, SESSION_COOKIE_NAME } from "@/lib/auth";
-import { uploadToR2, generateKey, isR2Configured } from "@/lib/r2";
+import { uploadToR2, generateKey, isR2Configured, deleteFromR2 } from "@/lib/r2";
+// ⭐ V4.71 — Stockage GITHUB du ministère (comme galerie/annonces) :
+// replays du direct publiés en GitHub — et transfert STREAMÉ R2 → GitHub
+// Releases (≤ 2 Go) pour les gros replays passés par le relais R2.
+import { uploadToGithub, isGithubStorageConfigured } from "@/lib/github-storage";
+import { transfereR2VersGithub } from "@/lib/r2-github-transfert";
 
 /**
  * POST /api/live/[id]/recording
@@ -63,6 +68,48 @@ export async function POST(
           });
         }
       }
+      // ⭐ V4.71 — Transfert STREAMÉ R2 → GitHub Releases (≤ 2 Go), puis
+      // mise à jour du live + de la vidéo (Replay) et suppression de R2.
+      // Saut si l'URL est déjà GitHub (pipeline chunks) ou une data URL.
+      if (
+        isGithubStorageConfigured() &&
+        !/data:|github\.com|raw\.githubusercontent/i.test(recordingUrl)
+      ) {
+        after(async () => {
+          try {
+            const resultat = await transfereR2VersGithub(recordingUrl, "videos");
+            await db.liveStream.update({
+              where: { id },
+              data: { recordingUrl: resultat.url },
+            });
+            const liveMeta = await db.liveStream.findUnique({
+              where: { id },
+              select: { title: true, servantId: true },
+            });
+            if (liveMeta) {
+              const existingReplay = await db.video.findFirst({
+                where: {
+                  servantId: liveMeta.servantId,
+                  title: { startsWith: `${liveMeta.title} (Replay)` },
+                },
+              });
+              if (existingReplay) {
+                await db.video.update({
+                  where: { id: existingReplay.id },
+                  data: { videoUrl: resultat.url, hlsUrl: resultat.url },
+                });
+              }
+            }
+            await deleteFromR2(resultat.cleR2).catch(() => {});
+            console.log(`[recording] Transfert R2 → GitHub OK : live ${id} → ${resultat.url.slice(0, 80)}…`);
+          } catch (err) {
+            console.warn(
+              "[recording] Transfert R2 → GitHub échec (non bloquant) :",
+              err instanceof Error ? err.message : err
+            );
+          }
+        });
+      }
       return NextResponse.json({ success: true, recordingUrl, storage: "r2-direct" });
     }
 
@@ -79,8 +126,14 @@ export async function POST(
 
     let recordingUrl: string;
 
-    if (isR2Configured()) {
-      // ─── Upload vers Cloudflare R2 ───
+    if (isGithubStorageConfigured()) {
+      // ─── ⭐ V4.71 — STOCKAGE GITHUB du ministère (storage/videos/…) ───
+      const ext = mimeType.includes("webm") ? "webm" : mimeType.includes("mp4") ? "mp4" : "bin";
+      const resultat = await uploadToGithub(buffer, "videos", null, `replay-${id}.${ext}`);
+      recordingUrl = resultat.url;
+      console.log(`[recording] Uploadé vers GitHub (${resultat.storage}): ${recordingUrl} (${Math.round(buffer.length / 1024 / 1024)}MB)`);
+    } else if (isR2Configured()) {
+      // ─── Repli : Cloudflare R2 (sans GITHUB_STORAGE_TOKEN) ───
       const ext = mimeType.includes("webm") ? "webm" : mimeType.includes("mp4") ? "mp4" : "bin";
       const key = generateKey("replays", id, ext);
       recordingUrl = await uploadToR2(key, buffer, mimeType);

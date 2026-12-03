@@ -7,7 +7,7 @@ import { apiFetch } from "@/lib/api-client";
 // part par morceaux vers /admin/api/videos/upload — publié dans GitHub
 // (Contents ≤ 50 Mo / Releases ≤ 200 Mo) dès l'envoi ; plus de R2 ni de
 // transfert arrière-plan silencieux.
-import { envoyerMediaMorceaux } from "@/lib/staff-space/upload-chunks-client";
+import { envoyerMediaFichier } from "@/lib/staff-space/upload-chunks-client";
 import { useState, useRef, useEffect } from "react";
 import {
   Scissors, Upload, Download, Play, Pause, SkipBack, SkipForward,
@@ -171,7 +171,7 @@ export function PostProduction({ videoId, videoUrl: initialVideoUrl, title, serv
       // (jusqu'à 200 Mo). Plus de R2 ni de transfert arrière-plan : l'URL
       // renvoyée est déjà celle du stockage GitHub.
       setUploadStage(`Envoi vers le stockage GitHub (${fileSizeMB} Mo)...`);
-      const media = await envoyerMediaMorceaux({
+      const media = await envoyerMediaFichier({
         apiBase: "/admin/api/videos/upload",
         fichier: file,
         kind: "video",

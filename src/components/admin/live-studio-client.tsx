@@ -36,6 +36,11 @@ import { MediaOverlay, type MediaOverlayPersistPayload } from "@/components/live
 // PUT monolithique : reprise individuelle de chaque morceau, plus de
 // « tout recommencer » sur un hoquet réseau en fin de gros upload).
 import { uploaderSequentielVersR2 } from "@/lib/upload-sequentiel";
+// ⭐ V4.71 — STOCKAGE GITHUB DIRECT (pipeline des annonces) : le replay
+// ≤ 200 Mo part par morceaux vers /admin/api/videos/upload et est publié
+// dans GitHub (Contents ≤ 50 Mo / RELEASES au-delà) dès l'envoi. Au-delà
+// de 200 Mo, relais R2 puis transfert STREAMÉ vers GitHub Releases (≤ 2 Go).
+import { envoyerMediaFichier } from "@/lib/staff-space/upload-chunks-client";
 
 interface LiveStudioClientProps {
   liveId: string;
@@ -204,6 +209,42 @@ export function LiveStudioClient({
   const previewContainerRef = useRef<HTMLDivElement>(null);
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const recordedChunksRef = useRef<Blob[]>([]);
+
+  // ⭐ V4.71 — ORIENTATION DYNAMIQUE (portrait / paysage) : on écoute la
+  // rotation RÉELLE de l'appareil (matchMedia — fiable dans la WebView
+  // mobile comme sur PC). À chaque changement : les pistes vidéo locales se
+  // réappliquent leurs contraintes (certains navigateurs/WebView ne
+  // retournent pas le track tout seuls) ; le canvas du MediaOverlay épouse
+  // les dimensions réelles du flux → la preview, la diffusion et
+  // l'enregistrement du replay suivent portrait ou paysage automatiquement.
+  const [estPortrait, setEstPortrait] = useState(true);
+  useEffect(() => {
+    if (typeof window === "undefined" || !window.matchMedia) return;
+    const mq = window.matchMedia("(orientation: portrait)");
+    const majOrientation = () => {
+      const portrait = mq.matches;
+      setEstPortrait(portrait);
+      const pistes: MediaStreamTrack[] = [];
+      localStreamRef.current?.getVideoTracks().forEach((t) => pistes.push(t));
+      for (const piste of pistes) {
+        piste
+          .applyConstraints({
+            width: portrait ? 720 : 1280,
+            height: portrait ? 1280 : 720,
+          })
+          .catch(() => {
+            /* le navigateur gère déjà la rotation lui-même — ignorer */
+          });
+      }
+    };
+    majOrientation();
+    mq.addEventListener("change", majOrientation);
+    window.addEventListener("orientationchange", majOrientation);
+    return () => {
+      mq.removeEventListener("change", majOrientation);
+      window.removeEventListener("orientationchange", majOrientation);
+    };
+  }, []);
   // ⭐ V3.37 — VRAI format d'enregistrement choisi par le navigateur (webm
   // sur Chrome/Firefox, mp4 sur iPhone/Safari : l'ancien code forçait webm,
   // format que Safari ne sait PAS enregistrer → aucun replay local sur
@@ -1221,18 +1262,47 @@ export function LiveStudioClient({
         throw new Error(errData.error || `HTTP ${uploadRes.status}`);
       }
 
-      // Gros fichier : ⭐ V3.51 — Upload SÉQUENTIEL PAR MORCEAUX vers R2.
-      // Remplace le PUT monolithique (fichier entier en une requête) : un
-      // hoquet réseau en fin d'envoi d'un replay de 500 Mo ne redémarre
-      // plus TOUT l'upload. Chaque morceau (~8 Mo) part avec une URL
-      // pré-signée FRAÎCHE, est réessayé individuellement (3 tentatives) ;
-      // l'assemblage final est fait par R2 (action « complete »). En cas
-      // d'échec définitif, le filet de sécurité local V3.37 prend le
-      // relais (téléchargement + copie IndexedDB).
+      // ⭐ V4.71 — STOCKAGE GITHUB du ministère (comme galerie/annonces) :
+      //   ≤ 200 Mo → envoi par MORCEAUX direct vers GitHub (pipeline des
+      //   annonces : Contents ≤ 50 Mo, RELEASES au-delà) ;
+      //   > 200 Mo → relais R2 (morceaux pré-signés) puis le serveur
+      //   transfère R2 → GitHub RELEASES en STREAMING (mémoire constante)
+      //   — jusqu'à 2 Go par fichier.
+      if (sizeMB <= 200) {
+        setInfo(
+          `Direct arrêté ✓ — Envoi du replay vers le stockage GitHub (${Math.round(sizeMB)} Mo) — patientez...`
+        );
+        const fichierReplay = new File([blob], `replay-${liveId}.${ext}`, { type: mimeType });
+        const media = await envoyerMediaFichier({
+          apiBase: "/admin/api/videos/upload",
+          fichier: fichierReplay,
+          kind: "video",
+          onProgress: (pourcentage, info) => {
+            setInfo(
+              `Upload du replay vers GitHub… ${pourcentage}%${info ? ` · ${info}` : ""}`
+            );
+          },
+        });
+        console.log("[studio] Replay publié (GitHub):", media.url);
+        // ⭐ V3.33 — Persister l'URL GitHub sur le live + la vidéo (Replay)
+        // archivée par /stop (mode JSON de /recording — zéro re-transfert).
+        try {
+          await apiFetch(`/api/live/${liveId}/recording`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ recordingUrl: media.url }),
+          });
+        } catch (persistErr) {
+          console.error("[studio] Persistance recordingUrl GitHub échouée:", persistErr);
+        }
+        return media.url as string;
+      }
+
+      // > 200 Mo : relais R2 (morceaux pré-signés côté navigateur), puis le
+      // serveur transfère l'objet vers GitHub RELEASES en STREAMING dès le
+      // commit (after() de /recording) — mémoire constante, jusqu'à 2 Go.
       setInfo(
-        `Direct arrêté ✓ — Upload séquentiel du replay (${Math.round(sizeMB)} Mo, ${
-          Math.ceil(blob.size / (8 * 1024 * 1024))
-        } morceaux) — patientez...`
+        `Direct arrêté ✓ — Replay de ${Math.round(sizeMB)} Mo : relais cloud puis transfert vers GitHub Releases — patientez...`
       );
       const { publicUrl } = await uploaderSequentielVersR2({
         endpoint: `/api/live/${liveId}/multipart`,
@@ -1240,15 +1310,17 @@ export function LiveStudioClient({
         contentType: mimeType,
         onProgression: (pourcent, details) => {
           setInfo(
-            `Upload du replay… ${pourcent}%${
+            `Upload du relais… ${pourcent}%${
               details ? ` · partie ${details.partie}/${details.total}` : ""
             }`
           );
         },
       });
-      console.log("[studio] Replay uploadé (R2 séquentiel):", publicUrl);
+      console.log("[studio] Replay relais (R2 séquentiel):", publicUrl);
       // ⭐ V3.33 — Persister l'URL R2 sur le live + la vidéo (Replay)
       // archivée par /stop (mode JSON de /recording — zéro re-transfert).
+      // Le transfert vers GitHub Releases est fait automatiquement par le
+      // serveur juste après (after() — streaming, jusqu'à 2 Go).
       try {
         await apiFetch(`/api/live/${liveId}/recording`, {
           method: "POST",
@@ -2017,6 +2089,16 @@ export function LiveStudioClient({
                 {screenSharing ? <MonitorOff className="w-4 h-4" /> : <Monitor className="w-4 h-4" />}
                 <span className="hidden sm:inline">{screenSharing ? "Stop écran" : "Partager écran"}</span>
               </button>
+
+              {/* ⭐ V4.71 — indicateur d'orientation DYNAMIQUE : la preview,
+                  la diffusion et l'enregistrement du live suivent
+                  automatiquement portrait / paysage de l'appareil. */}
+              <span
+                className="flex items-center gap-1.5 px-3 py-2.5 rounded-lg text-xs font-semibold bg-[#C9A227]/10 text-[#a3821c]"
+                title="L'écran caméra suit automatiquement l'orientation du téléphone (portrait ou paysage)"
+              >
+                {estPortrait ? "📱 Portrait" : "🖥 Paysage"}
+              </span>
 
               <MediaOverlay
                 canvasRef={canvasRef}
