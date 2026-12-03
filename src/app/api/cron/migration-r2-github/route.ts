@@ -24,7 +24,10 @@
  *
  * Sécurité : Authorization Bearer (Vercel Cron) OU X-Cron-Secret (manuel)
  * — même garde que les autres crons (autoriserCron).
- * Planification : vercel.json → toutes les 4 heures (23 */4 * * * UTC).
+ * Planification : vercel.json → toutes les 4 heures (minute 37), UTC.
+ * ⚠️ Ne PAS écrire l'expression cron dans ce commentaire : la séquence
+ * « astérisque-barre » y fermerait le commentaire de bloc et casserait la
+ * compilation (bug V4.71 → V4.74, builds Vercel en échec).
  */
 
 import { NextRequest, NextResponse } from "next/server";
