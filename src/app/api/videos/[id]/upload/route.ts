@@ -63,6 +63,23 @@ export async function POST(
     const contentType = req.headers.get("content-type") || "";
     if (contentType.includes("application/json")) {
       const body = await req.json();
+
+      // ⭐ V4.70 — Mode 1-bis : COMMIT d'une URL GitHub DÉJÀ PUBLIÉE.
+      // Le fichier a été publié sur le stockage GitHub du ministère par la
+      // pipeline init/chunk/finish (/admin/api/videos/upload — même chemin
+      // que les annonces) : l'URL est persistée TELLE QUELLE, sans transfert.
+      const videoUrlGithub =
+        typeof body.videoUrl === "string" ? body.videoUrl : null;
+      if (videoUrlGithub) {
+        await db.video.update({ where: { id }, data: { videoUrl: videoUrlGithub } });
+        console.log(`[videos/upload] Commit GitHub — Vidéo ${id} → ${videoUrlGithub}`);
+        return NextResponse.json({
+          success: true,
+          videoUrl: videoUrlGithub,
+          storage: "github",
+        });
+      }
+
       const r2Url = body.r2Url;
       if (!r2Url || typeof r2Url !== "string") {
         return NextResponse.json(

@@ -3,10 +3,11 @@
 import { apiFetch } from "@/lib/api-client";
 // ⭐ V3.51 — Upload SÉQUENTIEL par morceaux vers R2 (remplace le PUT
 // monolithique : reprise individuelle par morceau).
-import {
-  uploaderSequentielVersR2,
-  ErreurR2NonConfigure,
-} from "@/lib/upload-sequentiel";
+// ⭐ V4.70 — STOCKAGE GITHUB DIRECT (pipeline des annonces) : le replay
+// part par morceaux vers /admin/api/videos/upload — publié dans GitHub
+// (Contents ≤ 50 Mo / Releases ≤ 200 Mo) dès l'envoi ; plus de R2 ni de
+// transfert arrière-plan silencieux.
+import { envoyerMediaMorceaux } from "@/lib/staff-space/upload-chunks-client";
 import { useState, useRef, useEffect } from "react";
 import {
   Scissors, Upload, Download, Play, Pause, SkipBack, SkipForward,
@@ -163,93 +164,39 @@ export function PostProduction({ videoId, videoUrl: initialVideoUrl, title, serv
     setUploadStage("Demande d'URL d'upload...");
 
     try {
-      // ─── Étape 1+2 (⭐ V3.51) : R2 SÉQUENTIEL par morceaux ───
-      // Le fichier est découpé en morceaux (~8 Mo) envoyés UN PAR UN avec
-      // URL pré-signée fraîche et réessai individuel (3 tentatives par
-      // morceau) — un hoquet réseau ne redémarre plus tout l'envoi.
-      // Si R2 n'est pas configuré → repli FormData ≤ 4 Mo ci-dessous.
-      let publicUrlR2: string | null = null;
-      try {
-        setUploadStage(`Upload séquentiel vers R2 (${fileSizeMB} Mo)...`);
-        const resultat = await uploaderSequentielVersR2({
-          endpoint: `/api/videos/${videoId}/multipart`,
-          fichier: file,
-          contentType: file.type || "video/mp4",
-          onProgression: (pourcent, details) => {
-            setUploadProgress(pourcent);
-            if (details && details.total > 1) {
-              setUploadStage(
-                `Upload vers R2 · partie ${details.partie}/${details.total}${
-                  details.tentatives > 1 ? ` (tentative ${details.tentatives})` : ""
-                }...`
-              );
-            }
-          },
-        });
-        publicUrlR2 = resultat.publicUrl;
-      } catch (err) {
-        if (err instanceof ErreurR2NonConfigure) {
-          console.warn("[live/post-production] R2 non configuré :", err.message);
-        } else {
-          // Erreur réelle (réseau, CORS, refus R2…) — remonter le diagnostic
-          // complet de l'uploader plutôt qu'un message générique.
-          throw err;
-        }
-      }
+      // ─── ⭐ V4.70 : STOCKAGE GITHUB DIRECT (pipeline des annonces) ───
+      // Le fichier est découpé au navigateur (tranches de 3 Mo, 3
+      // tentatives chacune, progression réelle) et publié dans le stockage
+      // GitHub du ministère — Contents ≤ 50 Mo, GitHub RELEASES au-delà
+      // (jusqu'à 200 Mo). Plus de R2 ni de transfert arrière-plan : l'URL
+      // renvoyée est déjà celle du stockage GitHub.
+      setUploadStage(`Envoi vers le stockage GitHub (${fileSizeMB} Mo)...`);
+      const media = await envoyerMediaMorceaux({
+        apiBase: "/admin/api/videos/upload",
+        fichier: file,
+        kind: "video",
+        onProgress: (pourcentage, info) => {
+          setUploadProgress(pourcentage);
+          if (info) setUploadStage(`Envoi · ${info}...`);
+        },
+      });
 
-      if (publicUrlR2) {
-        // ─── Étape 3 : Commit — persister l'URL R2 en base ───
-        setUploadStage("Assemblage final...");
-        setUploadProgress(100);
-        const commitRes = await apiFetch(`/api/videos/${videoId}/upload`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ r2Url: publicUrlR2 }),
-        });
-        if (!commitRes.ok) {
-          const data = await commitRes.json().catch(() => ({}));
-          throw new Error(data.error || "Erreur lors de la finalisation");
-        }
-        const result = await commitRes.json();
-        setCurrentVideoUrl(result.videoUrl);
-        setTimeout(() => window.location.reload(), 1500);
-        return;
+      // ─── Finalisation : persister l'URL GitHub en base ───
+      setUploadStage("Finalisation...");
+      setUploadProgress(100);
+      const commitRes = await apiFetch(`/api/videos/${videoId}/upload`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ videoUrl: media.url }),
+      });
+      if (!commitRes.ok) {
+        const data = await commitRes.json().catch(() => ({}));
+        throw new Error(data.error || "Erreur lors de la finalisation");
       }
-
-      // ─── Fallback : R2 non configuré → FormData classique (limite 4 MB) ───
-      // Ce chemin ne devrait être utilisé qu'en dev sans R2 (les erreurs
-      // réelles de l'upload séquentiel sont remontées directement).
-      {
-        setUploadStage(`Upload via serveur (${fileSizeMB} Mo)...`);
-        const result = await new Promise<{ videoUrl: string; storage: string }>((resolve, reject) => {
-          const xhr = new XMLHttpRequest();
-          const formData = new FormData();
-          formData.append("file", file);
-          xhr.upload.addEventListener("progress", (ev) => {
-            if (ev.lengthComputable) {
-              const percent = Math.round((ev.loaded / ev.total) * 100);
-              setUploadProgress(percent);
-            }
-          });
-          xhr.addEventListener("load", () => {
-            if (xhr.status >= 200 && xhr.status < 300) {
-              try { resolve(JSON.parse(xhr.responseText)); }
-              catch { reject(new Error("Réponse invalide du serveur")); }
-            } else {
-              try { reject(new Error(JSON.parse(xhr.responseText).error || `HTTP ${xhr.status}`)); }
-              catch { reject(new Error(`HTTP ${xhr.status}`)); }
-            }
-          });
-          xhr.addEventListener("error", () => reject(new Error("Erreur réseau")));
-          xhr.addEventListener("abort", () => reject(new Error("Upload annulé")));
-          xhr.open("POST", `/api/videos/${videoId}/upload`);
-          xhr.send(formData);
-        });
-        setCurrentVideoUrl(result.videoUrl);
-        setUploadProgress(100);
-        setTimeout(() => window.location.reload(), 1500);
-        return;
-      }
+      const result = await commitRes.json();
+      setCurrentVideoUrl(result.videoUrl);
+      setTimeout(() => window.location.reload(), 1500);
+      return;
     } catch (err) {
       setUploadError(err instanceof Error ? err.message : "Erreur");
     } finally {

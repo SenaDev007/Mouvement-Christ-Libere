@@ -3,6 +3,9 @@ import { db } from "@/lib/db";
 import { cookies } from "next/headers";
 import { verifySessionToken, SESSION_COOKIE_NAME } from "@/lib/auth";
 import { uploadToR2, generateKey, isR2Configured, ensureR2CorsConfig } from "@/lib/r2";
+// ⭐ V4.70 — Miniature du live → STOCKAGE GITHUB du ministère (comme
+// galerie/annonces), R2 uniquement en repli.
+import { uploadToGithub, isGithubStorageConfigured } from "@/lib/github-storage";
 
 /**
  * POST /api/live/[id]/thumbnail
@@ -73,8 +76,27 @@ export async function POST(
 
     let thumbnailUrl: string;
 
-    if (isR2Configured()) {
-      // ─── Upload vers Cloudflare R2 ───
+    if (isGithubStorageConfigured()) {
+      // ─── ⭐ V4.70 — STOCKAGE GITHUB du ministère (storage/images/…) ───
+      try {
+        const resultat = await uploadToGithub(buffer, "images", null, `live-${id}.jpg`);
+        thumbnailUrl = resultat.url;
+        console.log(`[thumbnail] Uploadé vers GitHub: ${thumbnailUrl} (${Math.round(buffer.length / 1024)}KB)`);
+      } catch (ghErr) {
+        // GitHub indisponible → repli R2, puis data URL ci-dessous.
+        console.error("[thumbnail] GitHub upload échoué, repli R2/data URL:", ghErr);
+        if (isR2Configured()) {
+          await ensureR2CorsConfig().catch(() => {});
+          const key = generateKey("thumbnails", `live-${id}`, "jpg");
+          thumbnailUrl = await uploadToR2(key, buffer, "image/jpeg").catch(
+            () => `data:image/jpeg;base64,${buffer.toString("base64")}`
+          );
+        } else {
+          thumbnailUrl = `data:image/jpeg;base64,${buffer.toString("base64")}`;
+        }
+      }
+    } else if (isR2Configured()) {
+      // ─── Upload vers Cloudflare R2 (repli sans GITHUB_STORAGE_TOKEN) ───
       // S'assurer que le CORS est configuré pour les lectures publiques
       await ensureR2CorsConfig().catch(() => {});
 

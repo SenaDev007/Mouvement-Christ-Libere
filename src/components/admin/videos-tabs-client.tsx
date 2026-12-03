@@ -59,13 +59,11 @@ import {
   tailleLisible,
   type LocalReplayMeta,
 } from "@/lib/local-replay-store";
-// ⭐ V3.51 — Upload SÉQUENTIEL par morceaux vers R2 (remplace le PUT
-// monolithique du fichier entier — un hoquet réseau ne redémarre plus
-// tout l'envoi, chaque morceau est réessayé individuellement).
-import {
-  uploaderSequentielVersR2,
-  ErreurR2NonConfigure,
-} from "@/lib/upload-sequentiel";
+// ⭐ V4.70 — STOCKAGE GITHUB DIRECT (pipeline des annonces, V4.59/64) :
+// envoi par morceaux vers /admin/api/videos/upload (init/chunk/finish) —
+// la vidéo est publiée dans GitHub (Contents ≤ 50 Mo / Releases ≤ 200 Mo)
+// dès l'envoi ; plus de R2 ni de transfert arrière-plan.
+import { envoyerMediaMorceaux } from "@/lib/staff-space/upload-chunks-client";
 
 type VideoWithServant = Video & { servant: Servant };
 
@@ -2249,80 +2247,37 @@ function NewVideoModal({ open, onClose, servants, preselectedServantCode, editVi
 
       // ② Envoyer le fichier (mode fichier uniquement)
       if (source === "fichier" && fichier) {
-        const contentType = fichier.type || "video/mp4";
         setPhase("envoi");
         setProgression(0);
         setDetailsProgression(null);
-        let urlPublique: string | null = null;
-        let r2NonConfigure = false;
 
-        // ⭐ V3.51 — Upload SÉQUENTIEL PAR MORCEAUX (~8 Mo) vers R2 : le
-        // fichier n'est plus envoyé en bloc (un hoquet réseau à 95 % tuait
-        // TOUT l'envoi — « crash » du modal Nouvelle vidéo sur les gros
-        // fichiers). Chaque morceau part avec une URL pré-signée FRAÎCHE et
-        // est réessayé individuellement (3 tentatives) — l'envoi ne repart
-        // jamais de zéro à cause d'un hoquet réseau passager.
-        try {
-          const { publicUrl } = await uploaderSequentielVersR2({
-            endpoint: `/api/videos/${videoId}/multipart`,
-            fichier,
-            contentType,
-            onPhase: (p) => {
-              if (p === "assemblage") setPhase("finalisation");
-              else if (p === "preparation") setPhase("fiche");
-              else setPhase("envoi");
-            },
-            onProgression: (pourcent, details) => {
-              setProgression(pourcent);
-              setDetailsProgression(details ?? null);
-            },
-          });
-          urlPublique = publicUrl;
-        } catch (err) {
-          if (err instanceof ErreurR2NonConfigure) {
-            // R2 absent de ce déploiement → repli FormData ≤ 4 Mo ci-dessous.
-            r2NonConfigure = true;
-            console.warn("[Nouvelle vidéo] R2 non configuré :", err.message);
-          } else {
-            // Erreur RÉELLE remontée par l'uploader (quel morceau, quelle
-            // cause, quoi faire) — remplace le message générique qui
-            // masquait le vrai problème.
-            throw err;
-          }
-        }
+        // ⭐ V4.70 — STOCKAGE GITHUB DIRECT (pipeline des annonces) : la
+        // vidéo est découpée au navigateur (tranches de 3 Mo, 3 tentatives
+        // chacune, barre de progression réelle) et publiée dans le stockage
+        // GitHub du ministère — Contents ≤ 50 Mo, GitHub RELEASES au-delà
+        // (jusqu'à 200 Mo). L'URL renvoyée est déjà celle du stockage
+        // GitHub : plus de R2, plus de transfert arrière-plan silencieux.
+        const media = await envoyerMediaMorceaux({
+          apiBase: "/admin/api/videos/upload",
+          fichier,
+          kind: "video",
+          onProgress: (pourcentage, info) => {
+            setProgression(pourcentage);
+            setDetailsProgression(info ?? null);
+          },
+        });
 
-        // Confirmation : persister l'URL R2 en base (mode JSON — le
-        // fichier est déjà sur R2, zéro re-transfert).
-        if (urlPublique) {
-          setPhase("finalisation");
-          const commit = await fetch(`/api/videos/${videoId}/upload`, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ r2Url: urlPublique }),
-          });
-          if (!commit.ok) {
-            const d = await commit.json().catch(() => ({}));
-            throw new Error(d.error || "Confirmation de l'envoi impossible");
-          }
-        } else if (r2NonConfigure) {
-          // Repli FormData (uniquement si R2 n'est pas configuré) : limite
-          // ~4,5 Mo du body Vercel.
-          if (fichier.size > 4 * 1024 * 1024) {
-            setPhase("erreur");
-            throw new Error(
-              `Ce fichier (${tailleLisibleFichier(fichier.size)}) dépasse 4 Mo et le stockage cloud R2 ` +
-                "n'est pas configuré sur ce déploiement (variables R2_…). Ouvrez /admin/r2-test pour le diagnostic complet.",
-            );
-          }
-          setPhase("envoi");
-          const fd = new FormData();
-          fd.append("file", fichier);
-          const up = await fetch(`/api/videos/${videoId}/upload`, { method: "POST", body: fd });
-          if (!up.ok) {
-            const d = await up.json().catch(() => ({}));
-            setPhase("erreur");
-            throw new Error(d.error || "Échec de l'envoi du fichier");
-          }
+        // Confirmation : persister l'URL GitHub en base (mode JSON direct —
+        // le fichier est déjà publié, zéro re-transfert).
+        setPhase("finalisation");
+        const commit = await fetch(`/api/videos/${videoId}/upload`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ videoUrl: media.url }),
+        });
+        if (!commit.ok) {
+          const d = await commit.json().catch(() => ({}));
+          throw new Error(d.error || "Confirmation de l'envoi impossible");
         }
       }
 
