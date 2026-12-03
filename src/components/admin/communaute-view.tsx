@@ -14,6 +14,14 @@
  *     progression réelle) ;
  *   · enregistrement (libellé, ordre, publiée) → /admin/api/communaute ;
  *   · édition / suppression / dépublication → /admin/api/communaute/[id].
+ *
+ * ⭐ V4.80 — SUPPRESSION MULTIPLE : mode « Sélection » (case à cocher sur
+ * chaque carte + barre d'actions flottante) → lots de 50 vers la route
+ * /admin/api/communaute/bulk-delete, avec modale de confirmation
+ * PERSONNALISÉE (AdminModal — plus aucun window.confirm natif) et
+ * progression en direct. La suppression unitaire passe elle aussi par une
+ * modale personnalisée. Correction au passage : le confirm et le bouton
+ * d'ajout mentionnaient « galerie » par erreur (copier-coller V4.55).
  */
 
 import { useCallback, useEffect, useState, useRef } from "react";
@@ -27,11 +35,14 @@ import {
   UploadCloud,
   X,
   Check,
+  CheckCircle2,
   Eye,
   EyeOff,
   Star,
   MoveUp,
+  ListChecks,
 } from "lucide-react";
+import { AdminModal } from "./admin-modal";
 
 interface PhotoCommunaute {
   id: string;
@@ -70,6 +81,33 @@ export function CommunauteAdminView() {
   // création en série des photos à l'enregistrement.
   const urlsMultiRef = useRef<string[]>([]);
   const [nbSelectionnees, setNbSelectionnees] = useState(0);
+
+  // ─── ⭐ V4.80 — SUPPRESSION MULTIPLE (mode sélection) ───
+  // Le pasteur coche plusieurs photos puis les supprime d'un coup (lots
+  // séquentiels de 50 → /admin/api/communaute/bulk-delete) — modale de
+  // confirmation personnalisée avec progression, même gouvernance que les
+  // vidéos (⭐ V3.81) et la galerie (⭐ V4.80).
+  const [modeSelection, setModeSelection] = useState(false);
+  const [idsSelection, setIdsSelection] = useState<Set<string>>(new Set());
+  const [confirmationMultipleOuverte, setConfirmationMultipleOuverte] =
+    useState(false);
+  const [suppressionEnCours, setSuppressionEnCours] = useState(false);
+  const [progressionSuppression, setProgressionSuppression] = useState({
+    fait: 0,
+    total: 0,
+  });
+  const [retourSuppressionMultiple, setRetourSuppressionMultiple] = useState<
+    string | null
+  >(null);
+
+  // ⭐ V4.80 — suppression UNITAIRE : confirmation par modale personnalisée
+  // (le window.confirm natif ne s'affiche pas dans la WebView de l'app
+  // mobile et casse l'harmonie du back-office).
+  const [photoASupprimer, setPhotoASupprimer] = useState<PhotoCommunaute | null>(
+    null
+  );
+  const [suppressionUnitaireEnCours, setSuppressionUnitaireEnCours] =
+    useState(false);
 
   const charger = useCallback(async () => {
     setChargement(true);
@@ -158,6 +196,9 @@ export function CommunauteAdminView() {
   };
 
   const ouvrirCreation = () => {
+    // ⭐ V4.80 — sortir du mode sélection : évite que la barre d'actions
+    // flottante ne recouvre l'éditeur.
+    quitterModeSelection();
     setEditionId(null);
     setForm({ ...FORM_VIDE });
     setErreurForm("");
@@ -256,12 +297,109 @@ export function CommunauteAdminView() {
     if (res.ok) charger();
   };
 
-  const supprimer = async (photo: PhotoCommunaute) => {
-    if (!confirm("Supprimer définitivement cette photo de la galerie ?")) return;
-    const res = await fetch(`/admin/api/communaute/${photo.id}`, {
-      method: "DELETE",
+  // ⭐ V4.80 — ouverture de la modale de confirmation personnalisée
+  const supprimer = (photo: PhotoCommunaute) => {
+    setPhotoASupprimer(photo);
+  };
+
+  const confirmerSuppressionUnitaire = async () => {
+    if (!photoASupprimer || suppressionUnitaireEnCours) return;
+    setSuppressionUnitaireEnCours(true);
+    try {
+      const res = await fetch(`/admin/api/communaute/${photoASupprimer.id}`, {
+        method: "DELETE",
+      });
+      if (res.ok) {
+        setPhotoASupprimer(null);
+        setRetourSuppressionMultiple(
+          "Photo supprimée définitivement — elle disparaît de la section « Communauté » du site public et de l'application mobile."
+        );
+        charger();
+      }
+    } finally {
+      setSuppressionUnitaireEnCours(false);
+    }
+  };
+
+  // ─── ⭐ V4.80 — sélection multiple ───
+  const basculerSelection = (id: string) => {
+    setIdsSelection((prev) => {
+      const suite = new Set(prev);
+      if (suite.has(id)) suite.delete(id);
+      else suite.add(id);
+      return suite;
     });
-    if (res.ok) charger();
+  };
+
+  const quitterModeSelection = () => {
+    setModeSelection(false);
+    setIdsSelection(new Set());
+  };
+
+  // Coche / décoche TOUTES les photos visibles.
+  const toutSelectionner = () => {
+    const idsVisibles = items.map((p) => p.id);
+    const toutEstCoche =
+      idsVisibles.length > 0 &&
+      idsVisibles.every((id) => idsSelection.has(id));
+    setIdsSelection((prev) => {
+      const suite = new Set(prev);
+      for (const id of idsVisibles) {
+        if (toutEstCoche) suite.delete(id);
+        else suite.add(id);
+      }
+      return suite;
+    });
+  };
+
+  // Confirmation → lots séquentiels de 50 vers l'API de suppression
+  // multiple, avec progression affichée dans la modale, puis retour visuel.
+  const confirmerSuppressionMultiple = async () => {
+    const ids = [...idsSelection];
+    if (ids.length === 0 || suppressionEnCours) return;
+    setSuppressionEnCours(true);
+    setProgressionSuppression({ fait: 0, total: ids.length });
+
+    const TAILLE_LOT = 50;
+    let supprimees = 0;
+    let introuvables = 0;
+    for (let depart = 0; depart < ids.length; depart += TAILLE_LOT) {
+      const lot = ids.slice(depart, depart + TAILLE_LOT);
+      try {
+        const res = await fetch("/admin/api/communaute/bulk-delete", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ ids: lot }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data?.error || "Erreur de suppression");
+        supprimees += data.supprimees || 0;
+        introuvables += (data.introuvables || []).length;
+      } catch (err) {
+        console.error("[communaute] Suppression multiple impossible :", err);
+        introuvables += lot.length;
+      }
+      setProgressionSuppression({
+        fait: Math.min(depart + TAILLE_LOT, ids.length),
+        total: ids.length,
+      });
+    }
+
+    setSuppressionEnCours(false);
+    setConfirmationMultipleOuverte(false);
+    setIdsSelection(new Set());
+    setModeSelection(false);
+    setRetourSuppressionMultiple(
+      `${supprimees} photo${supprimees > 1 ? "s" : ""} supprimée${
+        supprimees > 1 ? "s" : ""
+      } — elles disparaissent de la section « Communauté » et de l'application mobile.` +
+        (introuvables > 0
+          ? ` ${introuvables} introuvable${introuvables > 1 ? "s" : ""} (déjà supprimée${
+              introuvables > 1 ? "s" : ""
+            }).`
+          : "")
+    );
+    charger();
   };
 
   return (
@@ -279,19 +417,61 @@ export function CommunauteAdminView() {
             l&apos;application mobile.
           </p>
         </div>
-        <button
-          onClick={ouvrirCreation}
-          className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#8C5FA8] text-white text-sm font-semibold hover:bg-[#6b4480] transition-colors"
-        >
-          <Plus className="w-4 h-4" />
-          Ajouter une photo
-        </button>
+        <div className="flex items-center gap-2">
+          {/* ⭐ V4.80 — bouton du mode sélection (suppression multiple) */}
+          <button
+            type="button"
+            onClick={() =>
+              modeSelection ? quitterModeSelection() : setModeSelection(true)
+            }
+            className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-bold transition-colors shadow-md ${
+              modeSelection
+                ? "bg-white text-[#a3821c]"
+                : "bg-[#C9A227]/10 text-[#a3821c] hover:bg-[#f3ecf8]"
+            }`}
+            title={
+              modeSelection
+                ? "Quitter le mode sélection"
+                : "Suppression multiple — cocher plusieurs photos et les supprimer d'un coup"
+            }
+          >
+            <ListChecks className="w-4 h-4" />
+            <span className="hidden sm:inline">
+              {modeSelection ? "Quitter la sélection" : "Sélection"}
+            </span>
+          </button>
+          <button
+            onClick={ouvrirCreation}
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#8C5FA8] text-white text-sm font-semibold hover:bg-[#6b4480] transition-colors"
+          >
+            <Plus className="w-4 h-4" />
+            Ajouter une photo
+          </button>
+        </div>
       </div>
 
       {erreur && (
         <div className="flex items-center gap-2 px-4 py-3 rounded-lg bg-[#B3452E]/10 text-[#c05a3c] text-xs border border-[#B3452E]/30">
           <AlertCircle className="w-4 h-4" />
           {erreur}
+        </div>
+      )}
+
+      {/* ⭐ V4.80 — Retour de la suppression (unitaire ou multiple) */}
+      {retourSuppressionMultiple && (
+        <div className="flex items-start gap-3 rounded-xl border border-[#5B7052]/40 bg-[#5B7052]/10 px-4 py-3">
+          <CheckCircle2 className="h-4 w-4 shrink-0 text-[#3f5039] mt-0.5" />
+          <p className="text-sm font-bold text-[#3f5039] min-w-0 flex-1">
+            {retourSuppressionMultiple}
+          </p>
+          <button
+            type="button"
+            onClick={() => setRetourSuppressionMultiple(null)}
+            className="shrink-0 text-[#3f5039]/60 hover:text-[#3f5039] transition-colors"
+            aria-label="Fermer"
+          >
+            <X className="w-4 h-4" />
+          </button>
         </div>
       )}
 
@@ -313,14 +493,47 @@ export function CommunauteAdminView() {
           {items.map((photo, i) => (
             <div
               key={photo.id}
-              className="bg-white rounded-2xl shadow-lg border border-[#c9a227]/35 overflow-hidden"
+              onClick={
+                modeSelection ? () => basculerSelection(photo.id) : undefined
+              }
+              className={`bg-white rounded-2xl shadow-lg border overflow-hidden transition-all ${
+                modeSelection ? "cursor-pointer" : ""
+              } ${
+                modeSelection && idsSelection.has(photo.id)
+                  ? "border-transparent ring-2 ring-[#C9A227] shadow-md"
+                  : "border-[#c9a227]/35"
+              }`}
             >
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src={photo.imageUrl}
-                alt={photo.libelle || "Photo de la communauté"}
-                className="w-full h-44 object-cover"
-              />
+              <div className="relative">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={photo.imageUrl}
+                  alt={photo.libelle || "Photo de la communauté"}
+                  className="w-full h-44 object-cover"
+                />
+                {/* ⭐ V4.80 — Case à cocher de la suppression multiple */}
+                {modeSelection && (
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      basculerSelection(photo.id);
+                    }}
+                    aria-label={
+                      idsSelection.has(photo.id)
+                        ? "Retirer de la sélection"
+                        : "Ajouter à la sélection"
+                    }
+                    className={`absolute top-2 left-2 z-10 w-9 h-9 rounded-lg flex items-center justify-center border-2 transition-all shadow-md ${
+                      idsSelection.has(photo.id)
+                        ? "bg-[#C9A227] border-[#C9A227] text-[#1e0f2b] scale-105"
+                        : "bg-black/50 border-[#1e0f2b]/90 text-transparent backdrop-blur-sm hover:bg-black/70"
+                    }`}
+                  >
+                    <Check className="w-5 h-5" strokeWidth={3} />
+                  </button>
+                )}
+              </div>
               <div className="p-4">
                 <div className="flex items-center gap-2 flex-wrap mb-2">
                   <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#C9A227]/10 text-[#a3821c] border border-[#C9A227]/30">
@@ -351,43 +564,213 @@ export function CommunauteAdminView() {
                     Sans libellé
                   </p>
                 )}
-                <div className="flex gap-2 mt-3 pt-3 border-t border-[#c9a227]/30">
-                  <button
-                    onClick={() => ouvrirEdition(photo)}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#c9a227]/60 text-[#a3821c] text-xs font-semibold hover:bg-[#C9A227]/10 transition-colors"
-                  >
-                    <Pencil className="w-3.5 h-3.5" />
-                    Modifier
-                  </button>
-                  <button
-                    onClick={() => basculerPublication(photo)}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#c9a227]/45 text-[#8a8378] text-xs font-semibold hover:bg-[#C9A227]/10 transition-colors"
-                  >
-                    {photo.isPublished ? (
-                      <>
-                        <EyeOff className="w-3.5 h-3.5" />
-                        Masquer
-                      </>
-                    ) : (
-                      <>
-                        <Eye className="w-3.5 h-3.5" />
-                        Publier
-                      </>
-                    )}
-                  </button>
-                  <button
-                    onClick={() => supprimer(photo)}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#B3452E]/30 text-[#c05a3c] text-xs font-semibold hover:bg-[#B3452E]/10 transition-colors ml-auto"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                    Supprimer
-                  </button>
-                </div>
+                {!modeSelection && (
+                  <div className="flex gap-2 mt-3 pt-3 border-t border-[#c9a227]/30">
+                    <button
+                      onClick={() => ouvrirEdition(photo)}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#c9a227]/60 text-[#a3821c] text-xs font-semibold hover:bg-[#C9A227]/10 transition-colors"
+                    >
+                      <Pencil className="w-3.5 h-3.5" />
+                      Modifier
+                    </button>
+                    <button
+                      onClick={() => basculerPublication(photo)}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#c9a227]/45 text-[#8a8378] text-xs font-semibold hover:bg-[#C9A227]/10 transition-colors"
+                    >
+                      {photo.isPublished ? (
+                        <>
+                          <EyeOff className="w-3.5 h-3.5" />
+                          Masquer
+                        </>
+                      ) : (
+                        <>
+                          <Eye className="w-3.5 h-3.5" />
+                          Publier
+                        </>
+                      )}
+                    </button>
+                    <button
+                      onClick={() => supprimer(photo)}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#B3452E]/30 text-[#c05a3c] text-xs font-semibold hover:bg-[#B3452E]/10 transition-colors ml-auto"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                      Supprimer
+                    </button>
+                  </div>
+                )}
               </div>
             </div>
           ))}
         </div>
       )}
+
+      {/* ⭐ V4.80 — Barre d'actions flottante de la suppression multiple */}
+      {modeSelection && (
+        <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-[90] w-[calc(100%-2rem)] max-w-2xl px-1">
+          <div className="bg-white text-[#1e0f2b] rounded-2xl shadow-2xl border border-[#c9a227]/50 px-4 py-3 flex items-center gap-2 flex-wrap justify-center">
+            <span className="text-sm font-bold whitespace-nowrap">
+              {idsSelection.size} photo{idsSelection.size > 1 ? "s" : ""}{" "}
+              sélectionnée{idsSelection.size > 1 ? "s" : ""}
+            </span>
+            <span className="w-px h-5 bg-[#2a0e3d]/20 hidden sm:block" />
+            <button
+              type="button"
+              onClick={toutSelectionner}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold border border-[#c9a227]/60 text-[#a3821c] hover:bg-[#C9A227]/10 transition-colors whitespace-nowrap"
+            >
+              <ListChecks className="w-3.5 h-3.5" />
+              {items.length > 0 && items.every((x) => idsSelection.has(x.id))
+                ? "Tout désélectionner"
+                : `Tout sélectionner (${items.length})`}
+            </button>
+            <button
+              type="button"
+              onClick={() => setConfirmationMultipleOuverte(true)}
+              disabled={idsSelection.size === 0 || suppressionEnCours}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold bg-state-danger text-ink hover:opacity-90 transition-opacity disabled:opacity-40 disabled:cursor-not-allowed whitespace-nowrap"
+            >
+              <Trash2 className="w-3.5 h-3.5" />
+              Supprimer ({idsSelection.size})
+            </button>
+            <button
+              type="button"
+              onClick={quitterModeSelection}
+              disabled={suppressionEnCours}
+              className="inline-flex items-center justify-center w-8 h-8 rounded-lg text-[#1e0f2b]/60 hover:text-[#1e0f2b] hover:bg-[#2a0e3d]/10 transition-colors disabled:opacity-40"
+              aria-label="Quitter le mode sélection"
+              title="Quitter le mode sélection"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* ⭐ V4.80 — Modale de confirmation de la suppression multiple */}
+      <AdminModal
+        open={confirmationMultipleOuverte}
+        onClose={() => {
+          if (!suppressionEnCours) setConfirmationMultipleOuverte(false);
+        }}
+        title="Supprimer la sélection ?"
+        subtitle={`${idsSelection.size} photo${
+          idsSelection.size > 1 ? "s" : ""
+        } — action définitive`}
+        accentColor="#B3452E"
+        size="sm"
+      >
+        {suppressionEnCours ? (
+          <div className="py-6 flex flex-col items-center gap-3">
+            <Loader2 className="w-8 h-8 animate-spin text-[#c05a3c]" />
+            <p className="text-sm font-bold font-serif text-[#1e0f2b]">
+              Suppression en cours… {progressionSuppression.fait}/
+              {progressionSuppression.total}
+            </p>
+            <div className="w-full h-2 rounded-full bg-[#FAF6EF]/15 overflow-hidden">
+              <div
+                className="h-full bg-[#B3452E] transition-all duration-300"
+                style={{
+                  width: `${
+                    (progressionSuppression.fait /
+                      Math.max(progressionSuppression.total, 1)) *
+                    100
+                  }%`,
+                }}
+              />
+            </div>
+            <p className="text-xs text-[#8a8378] text-center">
+              Les photos disparaissent de la section « Communauté » du site
+              public et de l&apos;application mobile.
+            </p>
+          </div>
+        ) : (
+          <div className="space-y-4">
+            <div className="flex items-start gap-3 rounded-xl border border-[#B3452E]/30 bg-[#B3452E]/5 p-3">
+              <AlertCircle className="w-5 h-5 text-[#c05a3c] shrink-0 mt-0.5" />
+              <p className="text-sm text-[#1e0f2b]/80 leading-relaxed">
+                Cette action est <b>définitive</b> : {idsSelection.size} photo
+                {idsSelection.size > 1 ? "s" : ""} sera
+                {idsSelection.size > 1 ? "nt" : ""} supprimée
+                {idsSelection.size > 1 ? "s" : ""} du back-office, <b>du site
+                public</b> (section « Communauté ») <b>et de l&apos;application
+                mobile</b>. Elle ne peut pas être annulée.
+              </p>
+            </div>
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setConfirmationMultipleOuverte(false)}
+                className="px-4 py-2 rounded-xl border border-[#c9a227]/50 text-sm font-semibold text-[#1e0f2b] hover:bg-[#FAF6EF]/10 transition-colors"
+              >
+                Annuler
+              </button>
+              <button
+                type="button"
+                onClick={confirmerSuppressionMultiple}
+                className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-state-danger text-ink text-sm font-bold hover:opacity-90 transition-opacity"
+              >
+                <Trash2 className="w-4 h-4" />
+                Supprimer définitivement
+              </button>
+            </div>
+          </div>
+        )}
+      </AdminModal>
+
+      {/* ⭐ V4.80 — Modale de confirmation de la suppression unitaire */}
+      <AdminModal
+        open={!!photoASupprimer}
+        onClose={() => {
+          if (!suppressionUnitaireEnCours) setPhotoASupprimer(null);
+        }}
+        title="Supprimer cette photo ?"
+        subtitle="Action définitive"
+        accentColor="#B3452E"
+        size="sm"
+      >
+        <div className="space-y-4">
+          <div className="flex items-start gap-3 rounded-xl border border-[#B3452E]/30 bg-[#B3452E]/5 p-3">
+            <AlertCircle className="w-5 h-5 text-[#c05a3c] shrink-0 mt-0.5" />
+            <p className="text-sm text-[#1e0f2b]/80 leading-relaxed">
+              Cette action est <b>définitive</b> : la photo
+              {photoASupprimer?.libelle
+                ? ` « ${photoASupprimer.libelle} »`
+                : ""}{" "}
+              sera supprimée du back-office, <b>du site public</b> (section
+              « Communauté ») <b>et de l&apos;application mobile</b>. Elle ne
+              peut pas être annulée.
+            </p>
+          </div>
+          <div className="flex justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => setPhotoASupprimer(null)}
+              disabled={suppressionUnitaireEnCours}
+              className="px-4 py-2 rounded-xl border border-[#c9a227]/50 text-sm font-semibold text-[#1e0f2b] hover:bg-[#FAF6EF]/10 transition-colors disabled:opacity-40"
+            >
+              Annuler
+            </button>
+            <button
+              type="button"
+              onClick={confirmerSuppressionUnitaire}
+              disabled={suppressionUnitaireEnCours}
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-state-danger text-ink text-sm font-bold hover:opacity-90 transition-opacity disabled:opacity-50"
+            >
+              {suppressionUnitaireEnCours ? (
+                <>
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                  Suppression…
+                </>
+              ) : (
+                <>
+                  <Trash2 className="w-4 h-4" />
+                  Supprimer définitivement
+                </>
+              )}
+            </button>
+          </div>
+        </div>
+      </AdminModal>
 
       {/* ── Éditeur de photo ── */}
       {editeurOuvert && (
@@ -566,7 +949,7 @@ export function CommunauteAdminView() {
                 className="inline-flex items-center gap-2 px-5 py-2 rounded-lg bg-[#8C5FA8] text-white text-sm font-semibold hover:bg-[#6B4480] transition-colors disabled:opacity-50"
               >
                 {enregistrement && <Loader2 className="w-4 h-4 animate-spin" />}
-                {editionId ? "Enregistrer" : "Ajouter à la galerie"}
+                {editionId ? "Enregistrer" : "Ajouter à la communauté"}
               </button>
             </div>
           </form>

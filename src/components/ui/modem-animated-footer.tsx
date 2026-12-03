@@ -8,6 +8,11 @@
  * titres serif soulignés or, liens hover or, logo seul (⭐ V4.26 : plus
  * NI cercle NI halo autour du logo — retour pasteur), pastilles sociales
  * rondes, CTA doré. Palette de couleurs Christ Libère conservée (violet/or/ivoire).
+ *
+ * ⭐ V4.80 — Bouton Play Store dans la colonne marque : badge officiel
+ * Google (« Disponible sur Google Play », auto-hébergé dans /images) qui
+ * ouvre directement la fiche de l'application Yeshua Connect sur le
+ * Play Store pour téléchargement.
  */
 
 import React from "react";
@@ -127,6 +132,33 @@ export const Footer = ({
                 >
                   Demander un rendez-vous →
                 </Link>
+              </div>
+
+              {/* ⭐ V4.80 — Bouton Play Store : télécharger l'application
+                  mobile Yeshua Connect. Badge officiel Google (« Disponible
+                  sur Google Play ») auto-hébergé dans /images — le clic
+                  ouvre directement la fiche Play Store dans l'onglet (ou
+                  l'application Play Store sur mobile). */}
+              <div className="pt-1">
+                <p className="text-xs text-gray-400 font-sans uppercase font-bold tracking-wider mb-3">
+                  Notre application mobile
+                </p>
+                <a
+                  href="https://play.google.com/store/apps/details?id=mouvement.christlibere.yeshuaconnect"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  aria-label="Télécharger l'application Yeshua Connect sur Google Play"
+                  className="inline-flex rounded-lg overflow-hidden transition-all duration-300 hover:scale-105 hover:shadow-lg hover:shadow-accent-yellow/25 focus:outline-none focus:ring-2 focus:ring-accent-yellow/60"
+                >
+                  <Image
+                    src="/images/badge-google-play.png"
+                    alt="Disponible sur Google Play"
+                    width={646}
+                    height={250}
+                    className="w-[168px] h-auto"
+                    priority={false}
+                  />
+                </a>
               </div>
 
               {/* ⭐ V3.80 — Installation PWA : la plateforme s'installe comme
