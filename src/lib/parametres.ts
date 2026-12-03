@@ -13,6 +13,7 @@
 import { db } from "@/lib/db";
 import { ensureStaffSpaces } from "@/lib/ensure-schema";
 import {
+  AFFICHE_DONATION_DEFAUT,
   CONTACTS_DON_DEFAUTS,
   lienWa,
   type ContactDon,
@@ -26,8 +27,10 @@ export const CLE_CONTACTS_DON = "contacts_don";
 // stockage GitHub) — directive du pasteur : « il faut que l'image de
 // l'affiche soit éditable dans le back-office pour qu'on puisse plus
 // tard la changer ». Défaut = affiche officielle du dépôt public.
+// ⭐ V4.73 — la constante vit dans contacts-don-partages.ts (client-safe)
+// pour que le composant back-office distingue personnalisée vs repli.
 export const CLE_AFFICHE_DONATION = "affiche_donation";
-export const AFFICHE_DONATION_DEFAUT = "/affiche-donation.jpg";
+export { AFFICHE_DONATION_DEFAUT };
 
 // ⭐ V4.54 — types, défauts et lien WhatsApp VIVENT dans le module
 // partagé client-safe (contacts-don-partages.ts) : ce fichier serveur
@@ -119,5 +122,20 @@ export async function enregistrerAfficheDonation(url: string): Promise<void> {
     where: { key: CLE_AFFICHE_DONATION },
     update: { value: url.trim().substring(0, 600) },
     create: { key: CLE_AFFICHE_DONATION, value: url.trim().substring(0, 600) },
+  });
+}
+
+/**
+ * ⭐ V4.73 — RETIRE l'affiche enregistrée (directive du pasteur : « il
+ * faut qu'il y ait des fonctionnalités pour pouvoir retirer l'image »).
+ * Supprime la ligne SiteSetting « affiche_donation » : /contribuer et le
+ * mobile retombent IMMÉDIATEMENT sur l'affiche officielle du dépôt
+ * (AFFICHE_DONATION_DEFAUT). Le fichier GitHub d'origine n'est pas
+ * effacé — il reste réutilisable si on le ré-uploade.
+ */
+export async function retirerAfficheDonation(): Promise<void> {
+  await ensureStaffSpaces();
+  await db.siteSetting.deleteMany({
+    where: { key: CLE_AFFICHE_DONATION },
   });
 }

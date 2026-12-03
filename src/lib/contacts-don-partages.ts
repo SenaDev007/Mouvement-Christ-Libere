@@ -28,6 +28,15 @@ export const CONTACTS_DON_DEFAUTS: ContactsDon = {
 };
 
 /**
+ * ⭐ V4.73 — Affiche « DONATION » officielle du dépôt (repli). Constante
+ * partagée client-safe : le composant back-office l'utilise pour
+ * distinguer une affiche PERSONNALISÉE de l'affiche officielle en repli
+ * (et n'activer « Retirer l'image » que dans le premier cas), la lib
+ * serveur la renvoie quand la clé SiteSetting est absente/retirée.
+ */
+export const AFFICHE_DONATION_DEFAUT = "/affiche-donation.jpg";
+
+/**
  * Lien WhatsApp (wa.me) depuis un numéro affiché — chiffres seuls.
  * Retourne null si le numéro est vide ou trop court (< 6 chiffres).
  */

@@ -13,11 +13,14 @@
  * 2. L'AFFICHE « DONATION » (V4.55) — directive du pasteur : « il faut
  *    que l'image de l'affiche soit éditable dans le back-office pour
  *    qu'on puisse plus tard la changer ». Upload → stockage GitHub,
- *    aperçu immédiat.
+ *    aperçu immédiat. ⭐ V4.73 — « il faut qu'il y ait des fonctionnalités
+ *    pour pouvoir retirer l'image » : bouton « Retirer l'image » (DELETE)
+ *    — la clé SiteSetting est supprimée et l'affiche officielle du
+ *    ministère reprend la main (repli), sur le site et le mobile.
  *
  * L'ICÔNE utilisée est le logo OFFICIEL de WhatsApp (V4.55).
  *
- * Données : GET/PATCH /admin/api/parametres, upload → /admin/api/parametres/upload.
+ * Données : GET/PATCH/DELETE /admin/api/parametres, upload → /admin/api/parametres/upload.
  */
 
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -27,9 +30,11 @@ import {
   Check,
   ShieldCheck,
   UploadCloud,
+  Trash2,
   Image as ImageIcon,
 } from "lucide-react";
 import { IconeWhatsApp } from "@/components/site/icone-whatsapp";
+import { AFFICHE_DONATION_DEFAUT } from "@/lib/contacts-don-partages";
 
 interface ContactDon {
   nom: string;
@@ -81,6 +86,9 @@ export function ParametresContactsView() {
   const [progression, setProgression] = useState(0);
   const [erreurUpload, setErreurUpload] = useState("");
   const refFichier = useRef<HTMLInputElement>(null);
+
+  // ⭐ V4.73 — retrait de l'affiche personnalisée (retour au repli).
+  const [retrait, setRetrait] = useState(false);
 
   const charger = useCallback(async () => {
     setChargement(true);
@@ -139,12 +147,44 @@ export function ParametresContactsView() {
     xhr.send(fd);
   };
 
-  const enregistrer = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!affiche.trim()) {
-      setErreur("Uploadez d'abord l'affiche « DONATION ».");
+  /**
+   * ⭐ V4.73 — RETIRER L'IMAGE : DELETE /admin/api/parametres supprime la
+   * clé SiteSetting « affiche_donation » → l'affiche officielle du
+   * ministère (repli du dépôt) reprend la main partout, immédiatement.
+   * Les contacts et le fichier GitHub ne sont pas touchés.
+   */
+  const retirerAffiche = async () => {
+    if (
+      !window.confirm(
+        "Retirer l'affiche enregistrée ? La page /contribuer et l'application mobile repasseront sur l'affiche officielle du ministère (vous pourrez en uploader une autre à tout moment)."
+      )
+    ) {
       return;
     }
+    setRetrait(true);
+    setErreurUpload("");
+    try {
+      const res = await fetch("/admin/api/parametres", { method: "DELETE" });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Le retrait a échoué — réessayez.");
+      setAffiche(data.afficheDonationUrl || AFFICHE_DONATION_DEFAUT);
+      setAfficheInitiale(data.afficheDonationUrl || AFFICHE_DONATION_DEFAUT);
+      setSucces(true);
+      setTimeout(() => setSucces(false), 4000);
+    } catch (err) {
+      setErreurUpload(err instanceof Error ? err.message : "Erreur inconnue");
+    } finally {
+      setRetrait(false);
+    }
+  };
+
+  const enregistrer = async (e: React.FormEvent) => {
+    e.preventDefault();
+    // ⭐ V4.73 — l'URL n'est envoyée QUE si l'utilisateur a uploadé une
+    // nouvelle affiche (affiche ≠ afficheInitiale) : après un retrait,
+    // « Enregistrer » ne réinscrit PAS le repli comme affiche
+    // personnalisée — les contacts seuls sont mis à jour.
+    const afficheChangee = Boolean(affiche.trim()) && affiche !== afficheInitiale;
     setEnregistrement(true);
     setErreur("");
     setSucces(false);
@@ -152,7 +192,10 @@ export function ParametresContactsView() {
       const res = await fetch("/admin/api/parametres", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ contacts, afficheDonationUrl: affiche }),
+        body: JSON.stringify({
+          contacts,
+          ...(afficheChangee ? { afficheDonationUrl: affiche } : {}),
+        }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Erreur");
@@ -220,14 +263,13 @@ export function ParametresContactsView() {
               </h2>
               <p className="text-[10px] text-[#8a8378]">
                 L&apos;image affichée sur la page /contribuer — remplaçable
-                ici quand vous voulez.
+                ou retirable ici quand vous voulez.
               </p>
             </div>
           </div>
 
           {affiche ? (
             <div className="relative rounded-lg overflow-hidden border border-[#c9a227]/30 mb-3 bg-[#faf6ef]">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
                 src={affiche}
                 alt="Affiche DONATION actuelle"
@@ -238,6 +280,21 @@ export function ParametresContactsView() {
             <p className="text-xs text-[#8a8378] mb-3">
               Aucune affiche enregistrée — l&apos;affiche officielle du
               ministère est utilisée en repli.
+            </p>
+          )}
+
+          {/* ⭐ V4.73 — statut : personnalisée ou affiche officielle (repli) */}
+          {affiche === AFFICHE_DONATION_DEFAUT ? (
+            <p className="text-[11px] text-[#8a8378] mb-3 flex items-center gap-1.5">
+              <ImageIcon className="w-3.5 h-3.5 text-[#a3821c]" />
+              Affiche officielle du ministère en repli — uploadez une image
+              pour la personnaliser.
+            </p>
+          ) : (
+            <p className="text-[11px] text-[#5B7052] mb-3 flex items-center gap-1.5">
+              <Check className="w-3.5 h-3.5" />
+              Affiche personnalisée active sur la page /contribuer et le
+              mobile.
             </p>
           )}
 
@@ -277,6 +334,24 @@ export function ParametresContactsView() {
                   ? "Remplacer encore (la nouvelle est prête)"
                   : "Remplacer l'affiche (JPG/PNG/WebP, 15 Mo max)"}
               </button>
+              {/* ⭐ V4.73 — RETIRER L'IMAGE (fonctionnalité demandée) :
+                  actif uniquement quand une affiche PERSONNALISÉE est
+                  enregistrée (≠ repli officiel). */}
+              {affiche && affiche !== AFFICHE_DONATION_DEFAUT && (
+                <button
+                  type="button"
+                  onClick={retirerAffiche}
+                  disabled={retrait}
+                  className="w-full mt-2 flex items-center justify-center gap-2 px-3 py-2 rounded-lg bg-[#B3452E]/10 text-[#c05a3c] border border-[#B3452E]/30 text-xs font-semibold hover:bg-[#B3452E]/20 transition-colors disabled:opacity-50"
+                >
+                  {retrait ? (
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                  ) : (
+                    <Trash2 className="w-4 h-4" />
+                  )}
+                  {retrait ? "Retrait en cours…" : "Retirer l'image (revenir à l'affiche officielle)"}
+                </button>
+              )}
             </>
           )}
           {erreurUpload && (
@@ -374,7 +449,7 @@ export function ParametresContactsView() {
             className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#8C5FA8] text-white text-sm font-semibold hover:bg-[#6B4480] transition-colors disabled:opacity-50"
           >
             {enregistrement && <Loader2 className="w-4 h-4 animate-spin" />}
-            Enregistrer (contacts + affiche)
+            Enregistrer (contacts + nouvelle affiche uploadée)
           </button>
           <span className="inline-flex items-center gap-1.5 text-[11px] text-[#8a8378]">
             <ShieldCheck className="w-3.5 h-3.5" />
