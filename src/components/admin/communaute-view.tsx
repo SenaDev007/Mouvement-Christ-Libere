@@ -65,6 +65,11 @@ export function CommunauteAdminView() {
   const [progression, setProgression] = useState(0);
   const [erreurUpload, setErreurUpload] = useState("");
   const refFichier = useRef<HTMLInputElement>(null);
+  // ⭐ V4.72 — MULTI-FICHIERS : en CRÉATION, plusieurs photos peuvent être
+  // choisies d'un coup — upload séquentiel avec progression globale, puis
+  // création en série des photos à l'enregistrement.
+  const urlsMultiRef = useRef<string[]>([]);
+  const [nbSelectionnees, setNbSelectionnees] = useState(0);
 
   const charger = useCallback(async () => {
     setChargement(true);
@@ -85,38 +90,71 @@ export function CommunauteAdminView() {
     charger();
   }, [charger]);
 
-  const envoyerImage = (fichier: File) => {
+  const envoyerFichiers = (fichiers: File[]) => {
+    if (fichiers.length === 0) return;
     setErreurUpload("");
     setEnCoursUpload(true);
     setProgression(0);
-    const fd = new FormData();
-    fd.append("file", fichier);
-    const xhr = new XMLHttpRequest();
-    xhr.open("POST", "/admin/api/communaute/upload");
-    xhr.upload.onprogress = (e) => {
-      if (e.lengthComputable) {
-        setProgression(Math.min(99, Math.round((e.loaded / e.total) * 100)));
-      }
-    };
-    xhr.onload = () => {
-      setEnCoursUpload(false);
-      try {
-        const data = JSON.parse(xhr.responseText || "{}");
-        if (xhr.status >= 200 && xhr.status < 300 && data.url) {
-          setProgression(100);
-          setForm((f) => ({ ...f, imageUrl: data.url }));
-        } else {
-          setErreurUpload(data.error || "L'envoi a échoué — réessayez.");
+    setNbSelectionnees(0);
+    const urls: string[] = [];
+    const total = fichiers.length;
+    const envoyerUn = (index: number) => {
+      const fd = new FormData();
+      fd.append("file", fichiers[index]);
+      const xhr = new XMLHttpRequest();
+      xhr.open("POST", "/admin/api/communaute/upload");
+      const base = (index / total) * 100;
+      const tranche = 100 / total;
+      xhr.upload.onprogress = (e) => {
+        if (e.lengthComputable) {
+          setProgression(Math.min(99, Math.round(base + (e.loaded / e.total) * tranche)));
         }
-      } catch {
-        setErreurUpload("Réponse illisible du serveur — réessayez.");
-      }
+      };
+      xhr.onload = () => {
+        let url: string | null = null;
+        try {
+          const data = JSON.parse(xhr.responseText || "{}");
+          if (xhr.status >= 200 && xhr.status < 300 && data.url) url = data.url as string;
+        } catch {
+          // réponse illisible → compté comme échec ci-dessous
+        }
+        if (url) {
+          urls.push(url);
+        } else {
+          setErreurUpload(
+            `L'envoi d'un fichier a échoué (${urls.length}/${total} prêtes) — réessayez pour celles qui manquent.`
+          );
+        }
+        setProgression(Math.round(((index + 1) / total) * 99));
+        if (index + 1 < total) {
+          envoyerUn(index + 1);
+        } else {
+          setEnCoursUpload(false);
+          if (urls.length > 0) {
+            setProgression(100);
+            setForm((f) => ({ ...f, imageUrl: urls[0] }));
+            urlsMultiRef.current = urls;
+            setNbSelectionnees(urls.length);
+          }
+        }
+      };
+      xhr.onerror = () => {
+        setErreurUpload("Connexion impossible au serveur — vérifiez le réseau.");
+        if (index + 1 < total) {
+          envoyerUn(index + 1);
+        } else {
+          setEnCoursUpload(false);
+          if (urls.length > 0) {
+            setForm((f) => ({ ...f, imageUrl: urls[0] }));
+            urlsMultiRef.current = urls;
+            setNbSelectionnees(urls.length);
+          }
+        }
+      };
+      xhr.send(fd);
     };
-    xhr.onerror = () => {
-      setEnCoursUpload(false);
-      setErreurUpload("Connexion impossible au serveur — vérifiez le réseau.");
-    };
-    xhr.send(fd);
+
+    envoyerUn(0);
   };
 
   const ouvrirCreation = () => {
@@ -125,6 +163,8 @@ export function CommunauteAdminView() {
     setErreurForm("");
     setErreurUpload("");
     setProgression(0);
+    urlsMultiRef.current = [];
+    setNbSelectionnees(0);
     setEditeurOuvert(true);
   };
 
@@ -139,11 +179,48 @@ export function CommunauteAdminView() {
     setErreurForm("");
     setErreurUpload("");
     setProgression(0);
+    urlsMultiRef.current = [];
+    setNbSelectionnees(0);
     setEditeurOuvert(true);
   };
 
   const enregistrer = async (e: React.FormEvent) => {
     e.preventDefault();
+    // ⭐ V4.72 — MULTI-FICHIERS (création) : N photos choisies d'un coup →
+    // N entrées créées en série (libellé suffixé n/N quand il est renseigné,
+    // ordre décalé). Un échec interrompt avec le détail.
+    if (!editionId && urlsMultiRef.current.length > 1) {
+      const urls = urlsMultiRef.current;
+      const total = urls.length;
+      setEnregistrement(true);
+      setErreurForm("");
+      try {
+        for (let i = 0; i < total; i++) {
+          const suffixe = form.libelle ? ` (${i + 1}/${total})` : "";
+          const res = await fetch("/admin/api/communaute", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              ...form,
+              imageUrl: urls[i],
+              libelle: form.libelle ? `${form.libelle}${suffixe}` : form.libelle,
+              ordre: form.ordre + i,
+            }),
+          });
+          const data = await res.json();
+          if (!res.ok) throw new Error(data.error || "Erreur");
+        }
+        urlsMultiRef.current = [];
+        setNbSelectionnees(0);
+        setEditeurOuvert(false);
+        charger();
+      } catch (err) {
+        setErreurForm(err instanceof Error ? err.message : "Erreur inconnue");
+      } finally {
+        setEnregistrement(false);
+      }
+      return;
+    }
     if (!form.imageUrl.trim()) {
       setErreurForm("Uploadez d'abord la photo de la communauté.");
       return;
@@ -376,10 +453,11 @@ export function CommunauteAdminView() {
                     ref={refFichier}
                     type="file"
                     accept="image/jpeg,image/png,image/webp,image/gif"
+                    multiple={editionId === null}
                     className="sr-only"
                     onChange={(e) => {
-                      const f = e.target.files?.[0];
-                      if (f) envoyerImage(f);
+                      const fichiers = Array.from(e.target.files ?? []);
+                      if (fichiers.length > 0) envoyerFichiers(fichiers);
                       e.target.value = "";
                     }}
                   />
@@ -391,8 +469,15 @@ export function CommunauteAdminView() {
                     <UploadCloud className="w-4 h-4" />
                     {form.imageUrl
                       ? "Remplacer la photo"
-                      : "Choisir une photo depuis l'ordinateur (15 Mo max)"}
+                      : editionId === null
+                        ? "Choisir une ou plusieurs photos depuis l'ordinateur (15 Mo max)"
+                        : "Choisir une photo depuis l'ordinateur (15 Mo max)"}
                   </button>
+                  {nbSelectionnees > 1 && (
+                    <p className="text-[11px] text-[#4a7c59] mt-2">
+                      {nbSelectionnees} photos prêtes — elles seront créées en série à l'enregistrement.
+                    </p>
+                  )}
                 </>
               )}
               {erreurUpload && (

@@ -235,8 +235,17 @@ export function formaterMessageAnnulation(l: LiveAnnuleAnnonce): string {
   ].join("\n");
 }
 
-/** Notification push (best effort) aux membres abonnés aux lives. */
-async function notifierMembres(titre: string, corps: string, canalId: string): Promise<void> {
+/** Notification push (best effort) aux membres abonnés aux lives.
+ * ⭐ V4.72 — le payload embarque désormais le liveId (l'app mobile ouvre
+ * directement la page du live au tap) et cible le canal Android dédié
+ * « directs_ministere » (créé par l'app). */
+async function notifierMembres(
+  titre: string,
+  corps: string,
+  canalId: string,
+  liveId?: string,
+  typeData: "live_annonce" | "live_en_cours" = "live_annonce",
+): Promise<void> {
   try {
     const membres = await db.user.findMany({
       where: { pushEnabled: true, notifLive: true },
@@ -248,8 +257,12 @@ async function notifierMembres(titre: string, corps: string, canalId: string): P
         sendPushToUser(m.id, {
           title: titre,
           body: corps,
-          data: { type: "live_annonce", conversationId: canalId },
-          androidChannelId: "yeshua_messages",
+          data: {
+            type: typeData,
+            conversationId: canalId,
+            ...(liveId ? { liveId } : {}),
+          },
+          androidChannelId: "directs_ministere",
         }),
       ),
     );
@@ -329,8 +342,8 @@ async function publierAnnonce(
       .update({ where: { id: canal.id }, data: { lastMessageAt: new Date() } })
       .catch(() => {});
 
-    // Push aux membres qui suivent les lives.
-    await notifierMembres(push.title, push.body, canal.id);
+    // Push aux membres qui suivent les lives (payload : liveId embarqué).
+    await notifierMembres(push.title, push.body, canal.id, live.liveId);
 
     console.log(`[${tagLog}] Live ${live.liveId} annoncé dans le canal ${canal.id}`);
     return { ok: true, canalId: canal.id };
@@ -364,6 +377,38 @@ export async function annoncerLiveProgramme(
     },
     mode === "REPROGRAMME" ? "live-reprogramme" : "live-annonce",
   );
+}
+
+/**
+ * ⭐ V4.72 — Annonce « LE LIVE EST EN COURS » par notification push (FCM)
+ * aux membres qui suivent les lives — appelée par POST /api/live/start dès
+ * que le direct démarre réellement. DEMANDE PASTEUR : les fidèles doivent
+ * être prévenus sur leur téléphone ET l'app mobile ouvre la page du live
+ * au tap (data.type = "live_en_cours" + liveId).
+ * Pas de message dans le canal d'annonces (l'annonce programmée y est déjà)
+ * — uniquement la notification. BEST-EFFORT : n'JETTE JAMAIS.
+ */
+export async function annoncerLiveEnCours(live: {
+  liveId: string;
+  titre: string;
+  servantNom?: string;
+}): Promise<void> {
+  try {
+    const servantNom = live.servantNom || "Serviteur de Dieu";
+    await notifierMembres(
+      "🔴 Le live est en cours",
+      `${servantNom} — ${live.titre} — touchez pour rejoindre`,
+      "",
+      live.liveId,
+      "live_en_cours",
+    );
+    console.log(`[live-annonce] Push « en cours » envoyée : live ${live.liveId}`);
+  } catch (e) {
+    console.warn(
+      "[live-annonce] Push en cours impossible :",
+      e instanceof Error ? e.message : e,
+    );
+  }
 }
 
 /**

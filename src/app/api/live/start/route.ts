@@ -1,8 +1,11 @@
-import { NextRequest, NextResponse } from "next/server";
+import { NextRequest, NextResponse, after } from "next/server";
 import { db } from "@/lib/db";
 import { cookies } from "next/headers";
 import { verifySessionToken, SESSION_COOKIE_NAME } from "@/lib/auth";
 import { ensureLiveYoutubeIngestColumn } from "@/lib/ensure-schema";
+// ⭐ V4.72 — push « le live est en cours » à tous les fidèles qui suivent
+// les lives (FCM — l'app mobile ouvre la page du live au tap).
+import { annoncerLiveEnCours } from "@/lib/live-announcement-relay";
 
 /**
  * POST /api/live/start
@@ -103,6 +106,25 @@ export async function POST(req: NextRequest) {
         // Tier C : si un broadcast a été pré-créé, on stocke l'URL YouTube
         ...(youtubeBroadcastInfo ? { youtubeUrl: youtubeBroadcastInfo.url } : {}),
       },
+    });
+
+    // ─── ⭐ V4.72 — PUSH « LE LIVE EST EN COURS » ───
+    // Tous les fidèles abonnés aux lives (User.notifLive) reçoivent la
+    // notification FCM dès le démarrage du direct ; sur l'app mobile, le
+    // tap ouvre directement la page du live. Best-effort (after la réponse).
+    after(async () => {
+      try {
+        await annoncerLiveEnCours({
+          liveId,
+          titre: live.title,
+          servantNom: live.servant?.shortName ?? "Serviteur de Dieu",
+        });
+      } catch (e) {
+        console.warn(
+          "[live/start] Push « en cours » échec (non bloquant) :",
+          e instanceof Error ? e.message : e,
+        );
+      }
     });
 
     // ─── ⭐ V3.36 — PERSISTER L'ADRESSE RTMP DU BROADCAST TIER C ───
