@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { SpaceShell, type SectionNav } from "@/components/staff-space/space-shell";
 import { ClocheNotifications } from "@/components/staff-space/notifications";
-import { LayoutDashboard, Inbox, Megaphone, FileText, ShieldCheck, Mail, Sparkles, Mountain } from "lucide-react";
+import { LayoutDashboard, Inbox, Megaphone, FileText, ShieldCheck, Mail, Mountain } from "lucide-react";
 
 /**
  * ⭐ V3.66/V3.67 — Layout CLIENT de l'espace Secrétariat.
@@ -116,14 +116,9 @@ export function SecretariatLayoutClient({
           href: "/secretariat/courrier",
           icon: Mail,
         },
-        // ⭐ V3.89 — MCL Creative Studio : le MÊME générateur de miniatures
-        // vidéo et d'affiches que le back-office (composant et service
-        // partagés — directive du pasteur).
-        {
-          label: "Studio Créatif",
-          href: "/secretariat/studio",
-          icon: Sparkles,
-        },
+        // ⭐ V4.81 — Studio Créatif supprimé définitivement (directive du
+        // pasteur) : l'entrée de menu, la page, les API et les composants
+        // ont été retirés de l'admin ET du secrétariat.
       ],
     },
     {

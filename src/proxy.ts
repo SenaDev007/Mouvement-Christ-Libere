@@ -20,13 +20,13 @@ const PUBLIC_ADMIN_PATHS = ["/admin/login", "/admin/api/login"];
 // ⭐ V3.89 — /admin/api/annonces : registre partagé des annonces du
 // ministère (garde exigerSession SUPER_ADMIN — 401/403 JSON ; mêmes
 // données que le secrétariat, cf. annonces-api.ts).
-// ⭐ V3.89 — /admin/api/studio : MCL Creative Studio (miniatures &
-// affiches — garde exigerSession SUPER_ADMIN — 401/403 JSON).
+// ⭐ V4.81 — Module STUDIO CRÉATIF supprimé définitivement (directive du
+// pasteur) : /admin/api/studio retiré de cette liste avec toutes ses
+// routes, pages et composants.
 const ADMIN_API_AVEC_GARDE_PROPRE = [
   "/admin/api/staff",
   "/admin/api/demandes",
   "/admin/api/annonces",
-  "/admin/api/studio",
   // ⭐ V4.54/V4.55 — Galerie photos (slide Hero + page publique),
   // Communauté (photos défilantes) et Paramètres du site (contacts de
   // don éditables + affiche DONATION éditable) : garde exigerSession

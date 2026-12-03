@@ -7,7 +7,7 @@ import Image from "next/image";
 import {
   Plus, Pencil, Video as VideoIcon, Radio, Eye, Clock, Crown,
   X, Loader2, AlertCircle, Save, Tag, ChevronDown,
-  Download, Trash2, FolderDown, Star, Sparkles,
+  Download, Trash2, FolderDown, Star,
   // ⭐ V4.02 — édition rapide titre/description (modal) + accès montage
   Scissors,
   // ⭐ V3.47 — upload direct de fichiers vidéo dans le modal « Nouvelle vidéo »
@@ -1394,17 +1394,9 @@ export function VideosTabsClient({ videos, servants, pendingReplayCount = 0, you
                       modeSelection ? "pointer-events-none opacity-30" : ""
                     }`}
                   >
-                    {/* ⭐ V3.89 — MCL Creative Studio : « Créer une miniature »
-                        directement depuis la vidéo (spec §6.1) — le studio
-                        s'ouvre PRÉ-REMPLI (vidéo associée + titre). */}
-                    <Link
-                      href={`/admin/studio?video=${v.id}&titre=${encodeURIComponent(v.title)}`}
-                      className="inline-flex items-center justify-center min-w-[44px] min-h-[44px] rounded-lg hover:bg-[#FF6A00]/10 text-[#8a8378] hover:text-[#FF6A00] transition-colors"
-                      aria-label="Créer une miniature dans le Studio Créatif"
-                      title="Créer une miniature (Studio Créatif)"
-                    >
-                      <Sparkles className="w-3.5 h-3.5" />
-                    </Link>
+                    {/* ⭐ V4.81 — Studio Créatif supprimé définitivement
+                        (directive du pasteur) : le bouton « Créer une
+                        miniature » pointait vers /admin/studio — retiré. */}
                     {/* ⭐ V4.24 — « Modifier » : modal COMPLET en mode
                         édition (serviteur, titre, rubrique, description,
                         durée, URL, miniature, live). Avant (V4.02), seuls

@@ -13,7 +13,6 @@ import {
   Music,
   MessageSquare,
   Megaphone,
-  Sparkles,
   UserCog,
   Inbox,
   Heart,
@@ -74,10 +73,10 @@ const NAV_SECTIONS = [
       // l'Éternel) : upload/édition de ses chants → page publique
       // /adoration-louanges.
       { label: "Adoration & Louanges", href: "/admin/adoration", icon: Music },
-      // ⭐ V3.89 — MCL Creative Studio : miniatures vidéo & affiches
-      // professionnelles sans Canva ni Photoshop (module partagé avec le
-      // secrétariat).
-      { label: "Studio Créatif", href: "/admin/studio", icon: Sparkles },
+      // ⭐ V4.81 — Studio Créatif supprimé définitivement (directive du
+      // pasteur) : l'entrée de menu, la page, les API et les composants
+      // ont été retirés. Le studio LIVE des lives (encodage webcam) reste
+      // disponible via le module « Lives ».
       // ⭐ V4.26 — Multi-comptes YouTube + TikTok : liaison OAuth par
       // serviteur (Afrika + Pasteur Kongo), synchro automatique des
       // publications via cron 2×/jour. "Comptes YouTube" est DISTINCT de

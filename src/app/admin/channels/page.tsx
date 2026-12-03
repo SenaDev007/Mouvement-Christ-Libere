@@ -11,6 +11,13 @@ export const dynamic = "force-dynamic";
  * - Photo des canaux (Channel.avatarUrl)
  * - Synchronisation directe avec Yeshua Connect : la messagerie lit
  *   exactement cette même table Channel via /api/yeshua-connect/conversations
+ *
+ * ⭐ V4.81 — Les MESSAGES PRIVÉS ne figurent plus dans la liste :
+ * les conversations 1-à-1 créées par la messagerie de l'application
+ * (Channel.isDirect = true) sont des données de messagerie privée, pas
+ * des canaux administrables — elles sont filtrées à la source. Les
+ * canaux réels (texte, vocal, vidéo, annonces, restreints) restent tous
+ * visibles et éditables.
  */
 export default async function AdminChannelsPage() {
   // ⭐ V3.20 — Auto-réparation colonne isDirect (findMany sans select).
@@ -20,6 +27,9 @@ export default async function AdminChannelsPage() {
   await ensureChannelIsIntercessionColumn();
   const [channels, communities] = await Promise.all([
     db.channel.findMany({
+      // ⭐ V4.81 — isDirect: false → on retire les conversations privées
+      // (messages privés de la messagerie mobile) de la liste des canaux.
+      where: { isDirect: false },
       orderBy: [{ communityId: "asc" }, { order: "asc" }],
       include: {
         community: { select: { id: true, name: true } },

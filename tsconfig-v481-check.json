@@ -1,0 +1,20 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "skipLibCheck": true,
+    "incremental": false
+  },
+  "include": [
+    "src/proxy.ts",
+    "src/lib/ensure-schema.ts",
+    "src/components/admin/admin-shell.tsx",
+    "src/components/staff-space/secretariat-layout-client.tsx",
+    "src/components/admin/videos-tabs-client.tsx",
+    "src/components/admin/channels-admin-client.tsx",
+    "src/app/admin/channels/page.tsx",
+    "src/app/admin/galerie/page.tsx",
+    "src/app/admin/api/galerie/bulk-delete/route.ts",
+    "src/app/admin/api/communaute/route.ts"
+  ]
+}
