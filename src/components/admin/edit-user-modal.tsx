@@ -160,7 +160,7 @@ export function EditUserModal({ userId, userName, currentRole, isVerified, curre
                       type="file"
                       accept="image/*"
                       onChange={handlePhotoChange}
-                      className="hidden"
+                      className="sr-only"
                       id={`avatar-input-${userId}`}
                     />
                     <button

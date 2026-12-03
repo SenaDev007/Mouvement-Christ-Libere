@@ -636,7 +636,7 @@ export function BibliothequeAdminClient({ books: booksInit, servants }: Props) {
                 ref={inputPdfRef}
                 type="file"
                 accept="application/pdf,.pdf"
-                className="hidden"
+                className="sr-only"
                 onChange={(e) => {
                   const f = e.target.files?.[0];
                   e.target.value = ""; // permet de re-choisir le même fichier
@@ -717,7 +717,7 @@ export function BibliothequeAdminClient({ books: booksInit, servants }: Props) {
                     ref={inputCouvertureRef}
                     type="file"
                     accept="image/jpeg,image/png,image/webp,image/avif,.jpg,.jpeg,.png,.webp"
-                    className="hidden"
+                    className="sr-only"
                     onChange={(e) => {
                       const f = e.target.files?.[0];
                       e.target.value = "";

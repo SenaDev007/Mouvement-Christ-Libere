@@ -4226,9 +4226,9 @@ export function MessagingView() {
           CE qui manquait : sans eux, on ne s'entendait pas. */}
       <div ref={remoteAudioContainerRef} aria-hidden className="absolute w-0 h-0 overflow-hidden pointer-events-none" />
       {/* Hidden file inputs */}
-      <input ref={fileInputRef} type="file" className="hidden" onChange={handleFileSelect}
+      <input ref={fileInputRef} type="file" className="sr-only" onChange={handleFileSelect}
         accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv,.zip,.rar,.7z" />
-      <input ref={imageInputRef} type="file" className="hidden" onChange={handleFileSelect}
+      <input ref={imageInputRef} type="file" className="sr-only" onChange={handleFileSelect}
         accept="image/*" />
 
       {/* ═════ ⭐ V3.0 — RAIL MOBILE (icônes seules, <lg) ════════════════

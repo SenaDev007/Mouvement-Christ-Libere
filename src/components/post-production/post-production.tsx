@@ -1864,7 +1864,7 @@ export function PostProduction({ videoId, videoUrl: initialVideoUrl, title, serv
             {/* ⭐ V3.16 — Input d'upload TOUJOURS monté (avant, il n'existait
                 que dans l'état « Aucune vidéo source » : le bouton Uploader
                 du bandeau YouTube pointait sur une ref nulle). */}
-            <input ref={videoUploadRef} type="file" accept="video/*" onChange={handleVideoUpload} className="hidden" />
+            <input ref={videoUploadRef} type="file" accept="video/*" onChange={handleVideoUpload} className="sr-only" />
             {currentVideoUrl ? (
               <>
                 {youtubeMode ? (
@@ -2159,7 +2159,7 @@ export function PostProduction({ videoId, videoUrl: initialVideoUrl, title, serv
                 <button onClick={() => fileInputRef.current?.click()} className="w-full py-3 rounded-xl border-2 border-dashed border-[#8A8378]/30 hover:border-[#C9A227] flex items-center justify-center gap-2 text-xs text-[#8A8378] hover:text-[#C9A227] transition-colors">
                   <Upload className="w-4 h-4" />Ajouter intro/outro
                 </button>
-                <input ref={fileInputRef} type="file" accept="video/*" className="hidden" onChange={(e) => { handleUploadClip("intro")(e); }} />
+                <input ref={fileInputRef} type="file" accept="video/*" className="sr-only" onChange={(e) => { handleUploadClip("intro")(e); }} />
               </div>
               <div className="space-y-2 mt-2">
                 {timeline.filter((c) => c.type !== "main").map((clip) => (
@@ -2246,7 +2246,7 @@ export function PostProduction({ videoId, videoUrl: initialVideoUrl, title, serv
               <button onClick={() => fileInputRef.current?.click()} className="w-full py-3 rounded-xl border-2 border-dashed border-[#8A8378]/30 hover:border-[#C9A227] flex items-center justify-center gap-2 text-xs text-[#8A8378] hover:text-[#C9A227] transition-colors mb-3">
                 <Plus className="w-4 h-4" />Ajouter une image
               </button>
-              <input ref={fileInputRef} type="file" accept="image/*" className="hidden" onChange={addImageOverlay} />
+              <input ref={fileInputRef} type="file" accept="image/*" className="sr-only" onChange={addImageOverlay} />
               <div className="space-y-2 max-h-[400px] overflow-y-auto">
                 {overlays.filter((o) => o.type === "image").map((overlay) => {
                   const img = overlay as ImageOverlay;
@@ -2445,7 +2445,7 @@ export function PostProduction({ videoId, videoUrl: initialVideoUrl, title, serv
                   <button onClick={() => fileInputRef.current?.click()} className="w-full px-4 py-2.5 rounded-xl border border-[#8A8378]/30 text-xs font-bold hover:bg-[#2A0E3D]/5 transition-colors">
                     Importer SRT
                   </button>
-                  <input ref={fileInputRef} type="file" accept=".srt,.vtt" className="hidden" onChange={(e) => {
+                  <input ref={fileInputRef} type="file" accept=".srt,.vtt" className="sr-only" onChange={(e) => {
                     const file = e.target.files?.[0];
                     if (!file) return;
                     const reader = new FileReader();
@@ -2809,7 +2809,7 @@ export function PostProduction({ videoId, videoUrl: initialVideoUrl, title, serv
                   <button onClick={() => audioInputRef.current?.click()} className="w-full py-2 rounded-xl border-2 border-dashed border-[#8A8378]/30 hover:border-[#C9A227] flex items-center justify-center gap-2 text-xs text-[#8A8378] hover:text-[#C9A227] transition-colors">
                     <Upload className="w-3.5 h-3.5" />Importer musique
                   </button>
-                  <input ref={audioInputRef} type="file" accept="audio/*" className="hidden" onChange={handleAudioUpload} />
+                  <input ref={audioInputRef} type="file" accept="audio/*" className="sr-only" onChange={handleAudioUpload} />
                 </div>
 
                 {/* Liste des pistes audio */}
@@ -2910,7 +2910,7 @@ export function PostProduction({ videoId, videoUrl: initialVideoUrl, title, serv
                       <Upload className="w-4 h-4" />Uploader
                     </button>
                   )}
-                  <input ref={thumbnailInputRef} type="file" accept="image/*" className="hidden" onChange={handleThumbnailUpload} />
+                  <input ref={thumbnailInputRef} type="file" accept="image/*" className="sr-only" onChange={handleThumbnailUpload} />
                 </div>
 
                 {/* Format */}

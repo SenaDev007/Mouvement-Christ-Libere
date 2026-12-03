@@ -692,7 +692,7 @@ export function MediaOverlay({
                   className="w-full py-3 rounded-xl border-2 border-dashed border-white/20 hover:border-[#C9A227] flex items-center justify-center gap-2 text-sm text-[#1E0F2B]/50 hover:text-[#C9A227] transition-colors">
                   <Upload className="w-4 h-4" />Uploader une image
                 </button>
-                <input ref={fileInputRef} type="file" accept="image/*" multiple onChange={handleImageUpload} className="hidden" />
+                <input ref={fileInputRef} type="file" accept="image/*" multiple onChange={handleImageUpload} className="sr-only" />
                 <div className="grid grid-cols-3 gap-2">
                   {overlayImages.map((img) => (
                     <div key={img.id} className={`relative group rounded-lg overflow-hidden border-2 ${selectedOverlayId === img.id ? "border-[#C9A227]" : "border-[#8A8378]/20"}`}>
@@ -723,7 +723,7 @@ export function MediaOverlay({
                   className="w-full py-3 rounded-xl border-2 border-dashed border-white/20 hover:border-[#C9A227] flex items-center justify-center gap-2 text-sm text-[#1E0F2B]/50 hover:text-[#C9A227] transition-colors">
                   <Upload className="w-4 h-4" />Uploader des slides
                 </button>
-                <input ref={slideInputRef} type="file" accept="image/*" multiple onChange={handleSlidesUpload} className="hidden" />
+                <input ref={slideInputRef} type="file" accept="image/*" multiple onChange={handleSlidesUpload} className="sr-only" />
                 {slides.length > 0 && (
                   <>
                     <div className="flex items-center justify-between bg-[#2A0E3D]/5 rounded-xl p-2">

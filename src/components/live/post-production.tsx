@@ -386,7 +386,7 @@ export function PostProduction({ videoId, videoUrl: initialVideoUrl, title, serv
                   type="file"
                   accept="video/*"
                   onChange={handleVideoUpload}
-                  className="hidden"
+                  className="sr-only"
                 />
               </div>
             )}
@@ -503,7 +503,7 @@ export function PostProduction({ videoId, videoUrl: initialVideoUrl, title, serv
                 className="w-full py-3 rounded-xl border-2 border-dashed border-[#8A8378]/30 hover:border-[#C9A227] flex items-center justify-center gap-2 text-xs text-[#8A8378] hover:text-[#C9A227] transition-colors">
                 <Upload className="w-4 h-4" />Uploader un teaser
               </button>
-              <input ref={fileInputRef} type="file" accept="video/*" className="hidden" onChange={(e) => { handleUploadClip("intro")(e); }} />
+              <input ref={fileInputRef} type="file" accept="video/*" className="sr-only" onChange={(e) => { handleUploadClip("intro")(e); }} />
               <div className="space-y-2">
                 {timeline.filter((c) => c.type === "intro" || c.type === "outro").map((clip) => (
                   <div key={clip.id} className="flex items-center gap-2 px-3 py-2 rounded-lg bg-[#2A0E3D]/5">
@@ -549,7 +549,7 @@ export function PostProduction({ videoId, videoUrl: initialVideoUrl, title, serv
                   <Upload className="w-4 h-4" />Uploader une miniature
                 </button>
               )}
-              <input ref={thumbnailInputRef} type="file" accept="image/*" className="hidden" onChange={handleThumbnailUpload} />
+              <input ref={thumbnailInputRef} type="file" accept="image/*" className="sr-only" onChange={handleThumbnailUpload} />
             </div>
           )}
         </div>

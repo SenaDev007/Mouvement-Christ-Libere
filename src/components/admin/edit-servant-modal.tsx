@@ -162,7 +162,7 @@ export function EditServantModal({ servant, open, onClose }: EditServantModalPro
                 type="file"
                 accept="image/*"
                 onChange={handlePhotoChange}
-                className="hidden"
+                className="sr-only"
                 aria-label="Changer la photo"
               />
             </label>

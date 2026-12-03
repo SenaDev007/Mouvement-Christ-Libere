@@ -195,7 +195,7 @@ export function ProfileSettingsModal({
                 >
                   <Camera className="w-4 h-4" />
                 </button>
-                <input ref={fileInputRef} type="file" accept="image/*" className="hidden" onChange={handlePhotoChange} />
+                <input ref={fileInputRef} type="file" accept="image/*" className="sr-only" onChange={handlePhotoChange} />
               </div>
               <div className="flex items-center gap-2 text-[10px] text-[#8A8378]">
                 <span>{roleLabel}</span>

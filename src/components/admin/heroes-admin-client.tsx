@@ -645,7 +645,7 @@ function FieldRenderer({
               <input
                 type="file"
                 accept="image/*"
-                className="hidden"
+                className="sr-only"
                 aria-label={field.label}
                 onChange={(e) => {
                   const file = e.target.files?.[0];

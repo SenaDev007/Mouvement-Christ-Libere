@@ -536,7 +536,7 @@ function MiniatureField({
               type="file"
               accept="image/*"
               onChange={onUpload}
-              className="hidden"
+              className="sr-only"
               aria-label="Miniature personnalisée"
             />
           </label>
@@ -1063,7 +1063,7 @@ function NouveauMediaModal({ open, onClose, servants, preselectedServantId, pres
                   type="file"
                   accept="video/mp4,video/webm,video/quicktime,video/x-matroska,video/*"
                   onChange={handleFichierChange}
-                  className="hidden"
+                  className="sr-only"
                   disabled={loading}
                   aria-label="Fichier vidéo"
                 />

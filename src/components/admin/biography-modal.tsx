@@ -386,7 +386,7 @@ export function BiographyModal({
                   type="file"
                   accept="image/*"
                   onChange={handlePhotoJalonChange}
-                  className="hidden"
+                  className="sr-only"
                   aria-label="Photo du jalon"
                 />
               </label>
@@ -456,7 +456,7 @@ export function BiographyModal({
                     type="file"
                     accept="image/*"
                     onChange={handleBioPhotoChange}
-                    className="hidden"
+                    className="sr-only"
                     aria-label="Photo de biographie publique"
                   />
                 </label>

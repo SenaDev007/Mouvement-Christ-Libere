@@ -2216,7 +2216,7 @@ function OngletCreer({ apiBase, espace }: { apiBase: string; espace: string }) {
         ref={refFichier}
         type="file"
         accept="image/jpeg,image/png,image/webp"
-        hidden
+        className="sr-only"
         onChange={(e) => {
           const f = e.target.files?.[0];
           if (f) setRogner({ fichier: f, index: uploadPour });

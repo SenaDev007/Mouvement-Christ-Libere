@@ -260,7 +260,7 @@ export function ParametresContactsView() {
                 ref={refFichier}
                 type="file"
                 accept="image/jpeg,image/png,image/webp"
-                className="hidden"
+                className="sr-only"
                 onChange={(e) => {
                   const f = e.target.files?.[0];
                   if (f) envoyerAffiche(f);

@@ -201,7 +201,7 @@ export function ThumbnailUploader({ liveId, currentThumbnail, onThumbnailChange 
         type="file"
         accept="image/*"
         onChange={handleFileSelect}
-        className="hidden"
+        className="sr-only"
       />
     </div>
   );

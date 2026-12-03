@@ -300,7 +300,7 @@ export default function ProfilPage() {
               type="file"
               accept="image/*"
               onChange={handlePhotoChange}
-              className="hidden"
+              className="sr-only"
               id="profile-avatar-input"
               aria-label="Changer ma photo"
             />

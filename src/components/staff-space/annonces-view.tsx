@@ -301,7 +301,7 @@ function ChampMedia({
             ref={refFichier}
             type="file"
             accept={accept}
-            className="hidden"
+            className="sr-only"
             onChange={(e) => {
               const f = e.target.files?.[0];
               if (f) envoyer(f);

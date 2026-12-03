@@ -290,7 +290,7 @@ export function RetraiteView() {
         ref={inputRef}
         type="file"
         accept="image/jpeg,image/png,image/webp,image/heic"
-        className="hidden"
+        className="sr-only"
         onChange={(e) => onFichier(e.target.files?.[0] ?? null)}
       />
 

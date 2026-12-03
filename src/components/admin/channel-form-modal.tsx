@@ -279,7 +279,7 @@ export function ChannelFormModal({
                 ref={photoInputRef}
                 type="file"
                 accept="image/*"
-                className="hidden"
+                className="sr-only"
                 onChange={handlePhotoSelect}
               />
             </div>
