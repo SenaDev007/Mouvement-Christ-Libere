@@ -27,13 +27,18 @@
  *      Puis suppression du dossier temporaire.
  *
  * Plafonds honnêtes (mémoire d'une fonction serverless) :
- *   - vidéo : 200 Mo (≈ 67 tranches de 3 Mo)
+ *   - vidéo : 400 Mo (≈ 134 tranches de 3 Mo — ⭐ V4.77 assemblage disque)
  *   - image de couverture : 15 Mo (inchangé)
  * Au-delà, message explicite demandé à l'utilisateur.
  * ============================================================================
  */
 
 import { NextRequest, NextResponse } from "next/server";
+import { createReadStream } from "node:fs";
+import { open, readFile, unlink } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { Readable } from "node:stream";
 import { db } from "@/lib/db";
 import { exigerSession } from "@/lib/staff-space/session";
 import {
@@ -41,6 +46,7 @@ import {
   isGithubStorageConfigured,
   uploadToGithub,
   uploadToGithubRelease,
+  uploadToGithubReleaseStream,
   type MediaType,
 } from "@/lib/github-storage";
 
@@ -50,12 +56,15 @@ import {
 export const MORCEAU_MAX = 4 * 1024 * 1024;
 /** Tranche recommandée au client : 3 Mo. */
 export const MORCEAU_RECOMMANDE = 3 * 1024 * 1024;
-/** Nombre de tranches maximal (80 × 3 Mo ≈ 240 Mo théorique). */
-export const NB_MORCEAUX_MAX = 80;
-/** Vidéo : 200 Mo via morceaux (mémoire de la fonction d'assemblage).
- * Le fichier final part en GitHub RELEASES (2 Go/fichier) — le plafond
- * vient de la mémoire du serveur, pas de GitHub. */
-export const TAILLE_MAX_VIDEO_MORCEAUX = 200 * 1024 * 1024;
+/** Nombre de tranches maximal (200 × 3 Mo ≈ 600 Mo théorique). */
+export const NB_MORCEAUX_MAX = 200;
+/** Vidéo : 400 Mo via morceaux (⭐ V4.77 — assemblage SUR DISQUE, mémoire
+ * constante : chaque tranche est appendue dans un fichier temporaire puis
+ * le fichier final est STREAMÉ vers GitHub Releases). Le plafond vient du
+ * disque éphémère de la fonction (~500 Mo, marge prise), PAS de GitHub
+ * (2 Go/fichier). Au-delà de 400 Mo : relais R2 du studio du live
+ * (transfert streamé R2 → GitHub Releases, jusqu'à 2 Go). */
+export const TAILLE_MAX_VIDEO_MORCEAUX = 400 * 1024 * 1024;
 /** Image de couverture : 15 Mo (inchangé). */
 export const TAILLE_MAX_IMAGE = 15 * 1024 * 1024;
 
@@ -315,51 +324,84 @@ export async function handlerFinaliserUpload(
     : (EXTENSIONS_VIDEO.has(extBrute) ? extBrute : "mp4");
 
   try {
-    // ① Télécharger les tranches PAR LOTS DE 4 (2× plus rapide qu'en
-    // séquentiel — le finish doit tenir dans le budget serveur).
-    const parts: Buffer[] = new Array(nbMorceaux);
-    const LOT_TELECHARGEMENT = 4;
-    for (let depart = 0; depart < nbMorceaux; depart += LOT_TELECHARGEMENT) {
-      const indices = Array.from(
-        { length: Math.min(LOT_TELECHARGEMENT, nbMorceaux - depart) },
-        (_, i) => depart + i
-      );
-      const lot = await Promise.all(
-        indices.map(async (index) => ({ index, tampon: await telechargerMorceau(uploadId, index) }))
-      );
-      for (const { index, tampon } of lot) parts[index] = tampon;
+    // ① Assemblage SUR DISQUE (⭐ V4.77 — mémoire constante) : chaque
+    // tranche (≤ 3 Mo) est téléchargée puis APPENDUE dans un fichier
+    // temporaire — plus aucun Buffer.concat géant : le plafond passe de
+    // 200 Mo (mémoire de la fonction) à 400 Mo (disque éphémère prudent)
+    // et le fichier final est STREAMÉ vers GitHub Releases sans jamais
+    // être rechargé en mémoire.
+    const cheminTemp = join(tmpdir(), `assemblage-${uploadId}-${Date.now()}.bin`);
+    let total = 0;
+    try {
+      const handle = await open(cheminTemp, "w");
+      try {
+        // Téléchargement PAR LOTS DE 4 (2× plus rapide qu'en séquentiel —
+        // le finish doit tenir dans le budget serveur), puis écriture
+        // DANS L'ORDRE des indices : l'append est séquentiel.
+        const LOT_TELECHARGEMENT = 4;
+        for (let depart = 0; depart < nbMorceaux; depart += LOT_TELECHARGEMENT) {
+          const indices = Array.from(
+            { length: Math.min(LOT_TELECHARGEMENT, nbMorceaux - depart) },
+            (_, i) => depart + i
+          );
+          const lot = await Promise.all(
+            indices.map(async (index) => ({ index, tampon: await telechargerMorceau(uploadId, index) }))
+          );
+          lot.sort((a, b) => a.index - b.index);
+          for (const { tampon } of lot) {
+            await handle.appendFile(tampon);
+            total += tampon.length;
+          }
+        }
+      } finally {
+        await handle.close();
+      }
+      if (total !== tailleTotale) {
+        throw new Error(
+          `Transfert incomplet : ${total} octets reçus sur ${tailleTotale} attendus — réessayez.`
+        );
+      }
+
+      // ② Publier le fichier final — les VIDÉOS partent SYSTÉMATIQUEMENT
+      // en GitHub RELEASES (⭐ V4.77 : STREAMÉE depuis le disque via
+      // uploadToGithubReleaseStream — mémoire constante ; l'API Contents
+      // refuse en pratique les fichiers de ~50 Mo et plus, et le base64
+      // +33 % rend la voie Contents risquée pour toute vidéo). Les IMAGES
+      // (≤ 15 Mo) restent en Contents (URL raw stable).
+      const nomFichier = `publication-${kind === "image" ? "cover" : "video"}-${Date.now()}.${ext}`;
+      const resultat =
+        kind === "video"
+          ? await uploadToGithubReleaseStream(
+              Readable.toWeb(
+                createReadStream(cheminTemp)
+              ) as unknown as ReadableStream<Uint8Array>,
+              total,
+              typeMedia(kind),
+              "annonces",
+              nomFichier
+            )
+          : await uploadToGithub(
+              await readFile(cheminTemp),
+              typeMedia(kind),
+              "annonces",
+              nomFichier
+            );
+
+      // ③ Nettoyer le dossier temporaire GitHub (best-effort, par lots de 10).
+      await nettoyerMorceaux(uploadId, nbMorceaux);
+
+      await repondreAudit(garde.session, kind, total, resultat.storage, rolesAutorises);
+
+      return NextResponse.json({
+        url: resultat.url,
+        size: resultat.size,
+        storage: resultat.storage,
+        kind,
+      });
+    } finally {
+      // ⭐ V4.77 — le fichier temporaire est supprimé, succès comme échec.
+      await unlink(cheminTemp).catch(() => {});
     }
-    const complet = Buffer.concat(parts);
-    if (complet.length !== tailleTotale) {
-      throw new Error(
-        `Transfert incomplet : ${complet.length} octets reçus sur ${tailleTotale} attendus — réessayez.`
-      );
-    }
-
-    // ② Publier le fichier final — ⭐ V4.64 : les VIDÉOS partent
-    // SYSTÉMATIQUEMENT en GitHub RELEASES (upload binaire direct, 2 Go
-    // par fichier, aucune limite de total ni de bande passante) : l'API
-    // Contents refuse en pratique les fichiers de ~50 Mo et plus (422
-    // « file is too large » constaté en production), et le base64 +33 %
-    // rend la voie Contents risquée pour toute vidéo. Les IMAGES
-    // (≤ 15 Mo) restent en Contents (URL raw stable).
-    const nomFichier = `publication-${kind === "image" ? "cover" : "video"}-${Date.now()}.${ext}`;
-    const resultat =
-      kind === "video"
-        ? await uploadToGithubRelease(complet, typeMedia(kind), "annonces", nomFichier)
-        : await uploadToGithub(complet, typeMedia(kind), "annonces", nomFichier);
-
-    // ③ Nettoyer le dossier temporaire (best-effort, par lots de 10).
-    await nettoyerMorceaux(uploadId, nbMorceaux);
-
-    await repondreAudit(garde.session, kind, complet.length, resultat.storage, rolesAutorises);
-
-    return NextResponse.json({
-      url: resultat.url,
-      size: resultat.size,
-      storage: resultat.storage,
-      kind,
-    });
   } catch (error) {
     console.error(`${prefixeAudit(rolesAutorises)} UPLOAD FINISH ${uploadId} erreur:`, error);
     // ⭐ V4.64 — nettoyer les morceaux orphelins (best-effort) : après un

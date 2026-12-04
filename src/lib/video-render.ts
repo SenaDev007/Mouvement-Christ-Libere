@@ -29,6 +29,10 @@ import path from "path";
 import { exec } from "child_process";
 import { promisify } from "util";
 import { uploadToR2, generateKey } from "@/lib/r2";
+import {
+  isGithubStorageConfigured,
+  uploadToGithubRelease,
+} from "@/lib/github-storage";
 // ⭐ V3.16 — Rendu canvas des overlays texte/stickers : ffmpeg-static n'a
 // PAS drawtext (pas de libfreetype) → PNG transparent + filtre overlay.
 import { renderTextOverlayPng, renderStickerPng } from "./video-render-assets/overlay-png";
@@ -1004,11 +1008,27 @@ export async function buildRenderPlan(
     workingFile = filteredFile;
   }
 
-  // ─── 5. Upload vers R2 ───
+  // ─── 5. Publication du rendu (⭐ V4.77 — STOCKAGE GITHUB d'abord) ───
+  // Le rendu final part dans le stockage GitHub du ministère (Releases —
+  // 2 Go/fichier), comme tous les médias depuis V4.71 : le module vidéo
+  // lit `videoUrl` sans distinction de stockage. R2 ne reste que le repli
+  // si GitHub n'est pas configuré sur l'environnement.
   const finalBuffer = await fs.readFile(workingFile);
-  const r2Key = generateKey("rendered-videos", `video-${project.videoId}`, "mp4");
-  const outputUrl = await uploadToR2(r2Key, finalBuffer, "video/mp4");
-  steps.push(`Upload R2 (${Math.round(finalBuffer.length / 1024 / 1024)}MB)`);
+  const nomRendu = `video-${project.videoId}-${Date.now()}.mp4`;
+  let outputUrl: string;
+  if (isGithubStorageConfigured()) {
+    const publie = await uploadToGithubRelease(
+      finalBuffer,
+      "videos",
+      "post-production",
+      nomRendu
+    );
+    outputUrl = publie.url;
+  } else {
+    const r2Key = generateKey("rendered-videos", `video-${project.videoId}`, "mp4");
+    outputUrl = await uploadToR2(r2Key, finalBuffer, "video/mp4");
+  }
+  steps.push(`Upload (${Math.round(finalBuffer.length / 1024 / 1024)}MB)`);
 
   // Calculer la durée totale estimée
   let totalDuration = 0;

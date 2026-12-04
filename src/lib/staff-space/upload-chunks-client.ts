@@ -47,9 +47,10 @@ const TENTATIVES_PAR_MORCEAU = 3;
 
 /** Image de couverture : 15 Mo. */
 const PLAFOND_IMAGE = 15 * 1024 * 1024;
-/** Vidéo : 200 Mo — le plafond vient de la mémoire d'assemblage du serveur,
- * PAS de GitHub (le fichier final part en Releases, 2 Go/fichier). */
-const PLAFOND_VIDEO = 200 * 1024 * 1024;
+/** Vidéo : 400 Mo — ⭐ V4.77 assemblage SUR DISQUE côté serveur (streamé
+ * vers GitHub Releases) ; au-delà, le studio du live bascule sur le
+ * relais R2 (jusqu'à 2 Go). */
+const PLAFOND_VIDEO = 400 * 1024 * 1024;
 
 /** Taille lisible (« 312 Mo ») pour les messages d'erreur. */
 function tailleLisibleOctets(octets: number): string {
@@ -244,7 +245,7 @@ export async function envoyerMediaFichier({
     throw new Error(
       kind === "image"
         ? `Image trop volumineuse (${tailleLisibleOctets(fichier.size)}) — 15 Mo maximum pour la couverture.`
-        : `Vidéo trop volumineuse (${tailleLisibleOctets(fichier.size)}) — 200 Mo maximum. Compressez la vidéo (MP4/H.264) ou coupez un extrait plus court, puis réessayez.`
+        : `Vidéo trop volumineuse (${tailleLisibleOctets(fichier.size)}) — 400 Mo maximum pour l'envoi direct. Compressez la vidéo (MP4/H.264) ou coupez un extrait plus court, puis réessayez.`
     );
   }
   if (fichier.size <= SEUIL_ENVOI_UNIQUE) {

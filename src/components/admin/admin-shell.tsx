@@ -23,6 +23,7 @@ import {
   Cloud,
   Youtube,
   Github,
+  Clapperboard,
   // ⭐ V4.26 — Comptes TikTok liés (icone Music2 distincte de Music = Adoration)
   Music2,
   Image as ImageIcon,
@@ -68,6 +69,13 @@ const NAV_SECTIONS = [
     title: "Média",
     items: [
       { label: "Vidéos", href: "/admin/videos", icon: Video },
+      // ⭐ V4.77 — POST-PRODUCTION : module SÉPARÉ (directive du pasteur :
+      // « nous allons dissocier carrément le post et notre module
+      // post-production… le mettre de façon séparée comme étant un module
+      // à part »). Sélectionner une vidéo → éditer → mettre à jour : le
+      // rendu part dans le stockage GitHub et met la vidéo à jour
+      // automatiquement.
+      { label: "Post-production", href: "/admin/post-production", icon: Clapperboard },
       { label: "Lives", href: "/admin/lives", icon: Radio },
       // ⭐ V3.79 — Module dédié Adoration & Louanges (Afrika, chantre de
       // l'Éternel) : upload/édition de ses chants → page publique

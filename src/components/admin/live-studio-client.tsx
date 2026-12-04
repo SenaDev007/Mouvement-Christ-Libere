@@ -1231,13 +1231,14 @@ export function LiveStudioClient({
         throw new Error(errData.error || `HTTP ${uploadRes.status}`);
       }
 
-      // ⭐ V4.71 — STOCKAGE GITHUB du ministère (comme galerie/annonces) :
-      //   ≤ 200 Mo → envoi par MORCEAUX direct vers GitHub (pipeline des
-      //   annonces : Contents ≤ 50 Mo, RELEASES au-delà) ;
-      //   > 200 Mo → relais R2 (morceaux pré-signés) puis le serveur
+      // ⭐ V4.71/V4.77 — STOCKAGE GITHUB du ministère (comme galerie/annonces) :
+      //   ≤ 400 Mo → envoi par MORCEAUX direct vers GitHub (pipeline des
+      //   annonces : assemblage SUR DISQUE côté serveur, RELEASES au-delà
+      //   de 50 Mo) ;
+      //   > 400 Mo → relais R2 (morceaux pré-signés) puis le serveur
       //   transfère R2 → GitHub RELEASES en STREAMING (mémoire constante)
       //   — jusqu'à 2 Go par fichier.
-      if (sizeMB <= 200) {
+      if (sizeMB <= 400) {
         setInfo(
           `Direct arrêté ✓ — Envoi du replay vers le stockage GitHub (${Math.round(sizeMB)} Mo) — patientez...`
         );
