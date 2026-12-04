@@ -373,33 +373,9 @@ export function MediaOverlay({
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
 
-    // ⭐ V4.71 — CANVAS DYNAMIQUE (portrait / paysage) : le canvas épouse les
-    // dimensions RÉELLES du flux caméra. Quand le téléphone tourne, le track
-    // vidéo change de dimensions (Chrome/WebView Android le fait nativement)
-    // → le canvas, l'enregistrement (canvas.captureStream) et la diffusion
-    // suivent AUTOMATIQUEMENT l'orientation de l'appareil. L'espace de
-    // COORDONNÉES des overlays reste 1280×720 (logique, inchangé — la config
-    // et les hit-tests de souris continuent d'y vivre) et est mis à l'échelle
-    // au dessin (echX/echY) : aucune position configurée ne bouge.
-    const video = videoSourceRef.current;
-    if (video && video.videoWidth > 0 && video.videoHeight > 0) {
-      const coteMax = 1280;
-      const ratioVideo = video.videoWidth / video.videoHeight;
-      let largeur = video.videoWidth;
-      let hauteur = video.videoHeight;
-      if (largeur > coteMax || hauteur > coteMax) {
-        if (ratioVideo >= 1) {
-          largeur = coteMax;
-          hauteur = Math.round(coteMax / ratioVideo);
-        } else {
-          hauteur = coteMax;
-          largeur = Math.round(coteMax * ratioVideo);
-        }
-      }
-      if (canvas.width !== largeur || canvas.height !== hauteur) {
-        canvas.width = largeur;
-        canvas.height = hauteur;
-      }
+    if (canvas.width !== 1280 || canvas.height !== 720) {
+      canvas.width = 1280;
+      canvas.height = 720;
     }
     // ⭐ V2.9 — Rendu des overlays plus net (qualité haute au redimensionnement)
     try { ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = "high"; } catch {}
@@ -407,21 +383,28 @@ export function MediaOverlay({
     ctx.fillStyle = "#000000";
     ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-    // Échelles de l'espace logique 1280×720 (positions d'overlay) vers le
-    // canvas physique (portrait ou paysage).
-    const echX = canvas.width / 1280;
-    const echY = canvas.height / 720;
-    const echMin = Math.min(echX, echY);
-
+    const video = videoSourceRef.current;
     if (video && video.videoWidth > 0 && video.videoHeight > 0) {
       ctx.save();
       if (mirror) {
         ctx.translate(canvas.width, 0);
         ctx.scale(-1, 1);
       }
-      // Le canvas épouse déjà le ratio de la source → plein cadre, sans
-      // letterbox (fini l'image déformée/recadrée dans un cadre 16:9 figé).
-      try { ctx.drawImage(video, 0, 0, canvas.width, canvas.height); } catch {}
+      const videoAspect = video.videoWidth / video.videoHeight;
+      const canvasAspect = canvas.width / canvas.height;
+      let dw, dh, dx, dy;
+      if (videoAspect > canvasAspect) {
+        dh = canvas.height;
+        dw = dh * videoAspect;
+        dx = (canvas.width - dw) / 2;
+        dy = 0;
+      } else {
+        dw = canvas.width;
+        dh = dw / videoAspect;
+        dx = 0;
+        dy = (canvas.height - dh) / 2;
+      }
+      try { ctx.drawImage(video, dx, dy, dw, dh); } catch {}
       ctx.restore();
     }
 
@@ -450,31 +433,18 @@ export function MediaOverlay({
           if (!overlayImg.visible) continue;
           const img = getCachedImage(overlayImg.src);
           if (img) {
-            // ⭐ V4.71 — positions mises à l'échelle de l'espace logique
-            // 1280×720 vers le canvas physique (portrait ou paysage).
-            ctx.drawImage(
-              img,
-              overlayImg.x * echX,
-              overlayImg.y * echY,
-              overlayImg.width * echX,
-              overlayImg.height * echY,
-            );
+            ctx.drawImage(img, overlayImg.x, overlayImg.y, overlayImg.width, overlayImg.height);
             // Draw selection border + resize handle if selected
             if (selectedOverlayId === overlayImg.id) {
               ctx.strokeStyle = "#C9A227";
               ctx.lineWidth = 3;
               ctx.setLineDash([8, 4]);
-              ctx.strokeRect(
-                overlayImg.x * echX,
-                overlayImg.y * echY,
-                overlayImg.width * echX,
-                overlayImg.height * echY,
-              );
+              ctx.strokeRect(overlayImg.x, overlayImg.y, overlayImg.width, overlayImg.height);
               ctx.setLineDash([]);
               // Poignée de redimensionnement (coin inférieur droit)
-              const handleSize = 12 * echMin;
-              const hx = overlayImg.x * echX + overlayImg.width * echX - handleSize / 2;
-              const hy = overlayImg.y * echY + overlayImg.height * echY - handleSize / 2;
+              const handleSize = 12;
+              const hx = overlayImg.x + overlayImg.width - handleSize / 2;
+              const hy = overlayImg.y + overlayImg.height - handleSize / 2;
               ctx.fillStyle = "#C9A227";
               ctx.fillRect(hx, hy, handleSize, handleSize);
               ctx.strokeStyle = "#FFFFFF";
@@ -486,9 +456,7 @@ export function MediaOverlay({
       }
 
       if (textOverlay.visible && textOverlay.text) {
-        // ⭐ V4.71 — taille du texte mise à l'échelle (echMin) pour rester
-        // proportionnel au cadre, portrait comme paysage.
-        ctx.font = `bold ${Math.round(textOverlay.size * echMin)}px 'Segoe UI', sans-serif`;
+        ctx.font = `bold ${textOverlay.size}px 'Segoe UI', sans-serif`;
         ctx.fillStyle = textOverlay.color;
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
@@ -505,8 +473,8 @@ export function MediaOverlay({
         if (selectedOverlayId === "text") {
           const tx = (textOverlay.x / 100) * canvas.width;
           const ty = (textOverlay.y / 100) * canvas.height;
-          const halfW = Math.min(textOverlay.text.length * textOverlay.size * 0.4, 600) * echMin;
-          const halfH = textOverlay.size * 0.7 * echMin;
+          const halfW = Math.min(textOverlay.text.length * textOverlay.size * 0.4, 600);
+          const halfH = textOverlay.size * 0.7;
           ctx.strokeStyle = "#C9A227";
           ctx.lineWidth = 2;
           ctx.setLineDash([6, 3]);

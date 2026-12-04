@@ -210,41 +210,10 @@ export function LiveStudioClient({
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const recordedChunksRef = useRef<Blob[]>([]);
 
-  // ⭐ V4.71 — ORIENTATION DYNAMIQUE (portrait / paysage) : on écoute la
-  // rotation RÉELLE de l'appareil (matchMedia — fiable dans la WebView
-  // mobile comme sur PC). À chaque changement : les pistes vidéo locales se
-  // réappliquent leurs contraintes (certains navigateurs/WebView ne
-  // retournent pas le track tout seuls) ; le canvas du MediaOverlay épouse
-  // les dimensions réelles du flux → la preview, la diffusion et
-  // l'enregistrement du replay suivent portrait ou paysage automatiquement.
-  const [estPortrait, setEstPortrait] = useState(true);
-  useEffect(() => {
-    if (typeof window === "undefined" || !window.matchMedia) return;
-    const mq = window.matchMedia("(orientation: portrait)");
-    const majOrientation = () => {
-      const portrait = mq.matches;
-      setEstPortrait(portrait);
-      const pistes: MediaStreamTrack[] = [];
-      localStreamRef.current?.getVideoTracks().forEach((t) => pistes.push(t));
-      for (const piste of pistes) {
-        piste
-          .applyConstraints({
-            width: portrait ? 720 : 1280,
-            height: portrait ? 1280 : 720,
-          })
-          .catch(() => {
-            /* le navigateur gère déjà la rotation lui-même — ignorer */
-          });
-      }
-    };
-    majOrientation();
-    mq.addEventListener("change", majOrientation);
-    window.addEventListener("orientationchange", majOrientation);
-    return () => {
-      mq.removeEventListener("change", majOrientation);
-      window.removeEventListener("orientationchange", majOrientation);
-    };
-  }, []);
+  // ⭐ V4.76 — REVERT V4.71 « orientation dynamique » : le redimensionnement
+  // du canvas composite APRÈS canvas.captureStream() gèle le track publié
+  // (écran noir studio + spectateurs + enregistrement, overlays inopérants).
+  // Retour au canvas FIXE 1280×720 (letterbox) — la chaîne qui fonctionnait.
   // ⭐ V3.37 — VRAI format d'enregistrement choisi par le navigateur (webm
   // sur Chrome/Firefox, mp4 sur iPhone/Safari : l'ancien code forçait webm,
   // format que Safari ne sait PAS enregistrer → aucun replay local sur
@@ -2089,16 +2058,6 @@ export function LiveStudioClient({
                 {screenSharing ? <MonitorOff className="w-4 h-4" /> : <Monitor className="w-4 h-4" />}
                 <span className="hidden sm:inline">{screenSharing ? "Stop écran" : "Partager écran"}</span>
               </button>
-
-              {/* ⭐ V4.71 — indicateur d'orientation DYNAMIQUE : la preview,
-                  la diffusion et l'enregistrement du live suivent
-                  automatiquement portrait / paysage de l'appareil. */}
-              <span
-                className="flex items-center gap-1.5 px-3 py-2.5 rounded-lg text-xs font-semibold bg-[#C9A227]/10 text-[#a3821c]"
-                title="L'écran caméra suit automatiquement l'orientation du téléphone (portrait ou paysage)"
-              >
-                {estPortrait ? "📱 Portrait" : "🖥 Paysage"}
-              </span>
 
               <MediaOverlay
                 canvasRef={canvasRef}
