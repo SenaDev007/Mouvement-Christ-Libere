@@ -2250,7 +2250,7 @@ function NewVideoModal({ open, onClose, servants, preselectedServantCode, editVi
         // (jusqu'à 200 Mo). L'URL renvoyée est déjà celle du stockage
         // GitHub : plus de R2, plus de transfert arrière-plan silencieux.
         const media = await envoyerMediaFichier({
-          apiBase: "/admin/api/videos/upload",
+          apiBase: "/admin/api/videos",
           fichier,
           kind: "video",
           onProgress: (pourcentage, info) => {

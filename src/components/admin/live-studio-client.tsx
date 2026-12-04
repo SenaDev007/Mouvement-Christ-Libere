@@ -1325,7 +1325,7 @@ export function LiveStudioClient({
         );
         const fichierReplay = new File([blob], `replay-${liveId}.${ext}`, { type: mimeType });
         const media = await envoyerMediaFichier({
-          apiBase: "/admin/api/videos/upload",
+          apiBase: "/admin/api/videos",
           fichier: fichierReplay,
           kind: "video",
           onProgress: (pourcentage, info) => {

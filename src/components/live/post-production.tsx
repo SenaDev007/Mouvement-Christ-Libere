@@ -172,7 +172,7 @@ export function PostProduction({ videoId, videoUrl: initialVideoUrl, title, serv
       // renvoyée est déjà celle du stockage GitHub.
       setUploadStage(`Envoi vers le stockage GitHub (${fileSizeMB} Mo)...`);
       const media = await envoyerMediaFichier({
-        apiBase: "/admin/api/videos/upload",
+        apiBase: "/admin/api/videos",
         fichier: file,
         kind: "video",
         onProgress: (pourcentage, info) => {
