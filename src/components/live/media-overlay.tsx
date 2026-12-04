@@ -13,6 +13,10 @@ interface MediaOverlayProps {
   isLive: boolean;
   isPaused?: boolean;
   mirror?: boolean;
+  // ⭐ V4.78 — Canvas FIXE 1280×720 (miroir du composite) qui nourrit le
+  // MediaRecorder : la diffusion suit l'orientation (canvas dynamique),
+  // l'enregistrement du replay ne change JAMAIS de dimensions.
+  recordingCanvasRef?: React.RefObject<HTMLCanvasElement | null>;
   // ⭐ V3.33 — Restauration de l'état au rechargement de la page :
   // l'overlay ne se désactive plus seul après une coupure de connexion.
   initialShowOverlay?: boolean;
@@ -59,6 +63,27 @@ export interface MediaOverlayPersistPayload {
 
 const imageCache = new Map<string, HTMLImageElement>();
 
+/**
+ * ⭐ V4.78 — Écran → espace logique 1280×720 (positions d'overlay) :
+ * le canvas composite peut être PORTRAIT (720×1280) ou PAYSAGE (1280×720)
+ * — l'étage logique 16:9 est CENTRÉ et mis à l'échelle SANS distorsion
+ * (ech = min(echX, echY)). Les hit-tests et drags d'overlays vivent
+ * entièrement dans cet espace logique : aucune position ne bouge.
+ */
+function ecranVersLogique(
+  rect: DOMRect,
+  clientX: number,
+  clientY: number
+): { x: number; y: number } {
+  const ech = Math.min(rect.width / 1280, rect.height / 720);
+  const etageX = (rect.width - 1280 * ech) / 2;
+  const etageY = (rect.height - 720 * ech) / 2;
+  return {
+    x: (clientX - rect.left - etageX) / ech,
+    y: (clientY - rect.top - etageY) / ech,
+  };
+}
+
 function getCachedImage(src: string): HTMLImageElement | null {
   let img = imageCache.get(src);
   if (img) return img.complete && img.naturalWidth > 0 ? img : null;
@@ -70,6 +95,7 @@ function getCachedImage(src: string): HTMLImageElement | null {
 
 export function MediaOverlay({
   canvasRef, videoSourceRef, onCanvasStream, isLive, isPaused = false, mirror = false,
+  recordingCanvasRef,
   initialShowOverlay = false, initialImages, initialSlides, initialCurrentSlide,
   initialTextOverlay, onPersist,
 }: MediaOverlayProps) {
@@ -136,17 +162,11 @@ export function MediaOverlay({
     };
   }, [isDraggingPanel]);
 
-  // ─── Convert screen coords to canvas coords (1280×720) ───
+  // ─── Convert screen coords to canvas coords (espace logique 1280×720) ───
   const getCanvasCoords = useCallback((clientX: number, clientY: number) => {
     const canvas = canvasRef.current;
     if (!canvas) return { x: 0, y: 0 };
-    const rect = canvas.getBoundingClientRect();
-    const scaleX = 1280 / rect.width;
-    const scaleY = 720 / rect.height;
-    return {
-      x: (clientX - rect.left) * scaleX,
-      y: (clientY - rect.top) * scaleY,
-    };
+    return ecranVersLogique(canvas.getBoundingClientRect(), clientX, clientY);
   }, [canvasRef]);
 
   // ─── Hit test: find which overlay is at the given canvas coords ───
@@ -248,11 +268,7 @@ export function MediaOverlay({
     updateCursor();
     // Use pointer events for unified mouse + touch
     const pointerDown = (e: PointerEvent) => {
-      const rect = canvas.getBoundingClientRect();
-      const scaleX = 1280 / rect.width;
-      const scaleY = 720 / rect.height;
-      const cx = (e.clientX - rect.left) * scaleX;
-      const cy = (e.clientY - rect.top) * scaleY;
+      const { x: cx, y: cy } = ecranVersLogique(canvas.getBoundingClientRect(), e.clientX, e.clientY);
 
       // Vérifier si on clique sur la poignée de redimensionnement de l'image sélectionnée
       if (selectedOverlayId) {
@@ -293,11 +309,7 @@ export function MediaOverlay({
       const ds = dragStateRef.current;
       if (!ds.type) {
         // Update cursor for hover
-        const rect = canvas.getBoundingClientRect();
-        const scaleX = 1280 / rect.width;
-        const scaleY = 720 / rect.height;
-        const cx = (e.clientX - rect.left) * scaleX;
-        const cy = (e.clientY - rect.top) * scaleY;
+        const { x: cx, y: cy } = ecranVersLogique(canvas.getBoundingClientRect(), e.clientX, e.clientY);
 
         // Vérifier si on survole la poignée de redimensionnement
         if (selectedOverlayId) {
@@ -318,11 +330,7 @@ export function MediaOverlay({
         return;
       }
       e.preventDefault();
-      const rect = canvas.getBoundingClientRect();
-      const scaleX = 1280 / rect.width;
-      const scaleY = 720 / rect.height;
-      const cx = (e.clientX - rect.left) * scaleX;
-      const cy = (e.clientY - rect.top) * scaleY;
+      const { x: cx, y: cy } = ecranVersLogique(canvas.getBoundingClientRect(), e.clientX, e.clientY);
       const newX = cx - ds.offsetX;
       const newY = cy - ds.offsetY;
       if (ds.type === "image") {
@@ -373,7 +381,36 @@ export function MediaOverlay({
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
 
-    if (canvas.width !== 1280 || canvas.height !== 720) {
+    // ⭐ V4.78 — CANVAS DYNAMIQUE (portrait / paysage), version SAINEMENT
+    // refaite : le canvas épouse les dimensions RÉELLES du flux (sur
+    // mobile, Chrome/WebView tourne les frames TOUT SEUL — AUCUNE
+    // applyConstraints, qui redémarrait la caméra : 2ᵉ cause d'écran noir
+    // de la V4.71). L'espace de COORDONNÉES des overlays reste 1280×720
+    // logique, centré et mis à l'échelle SANS distorsion au dessin :
+    // aucune position configurée ne change de sens. L'échange du track
+    // publié à chaque rotation (studio) évite tout changement de
+    // résolution À L'INTÉRIEUR d'un même flux RTP.
+    const video = videoSourceRef.current;
+    if (video && video.videoWidth > 0 && video.videoHeight > 0) {
+      const coteMax = 1280;
+      const ratio = video.videoWidth / video.videoHeight;
+      let largeur = video.videoWidth;
+      let hauteur = video.videoHeight;
+      if (largeur > coteMax || hauteur > coteMax) {
+        if (ratio >= 1) {
+          largeur = coteMax;
+          hauteur = Math.round(coteMax / ratio);
+        } else {
+          hauteur = coteMax;
+          largeur = Math.round(coteMax * ratio);
+        }
+      }
+      if (canvas.width !== largeur || canvas.height !== hauteur) {
+        canvas.width = largeur;
+        canvas.height = hauteur;
+      }
+    } else if (canvas.width !== 1280 || canvas.height !== 720) {
+      // Pas (encore) de flux : dimensions par défaut 1280×720.
       canvas.width = 1280;
       canvas.height = 720;
     }
@@ -383,13 +420,23 @@ export function MediaOverlay({
     ctx.fillStyle = "#000000";
     ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-    const video = videoSourceRef.current;
+    // Étage logique 1280×720 centré, sans distorsion (portrait ⇒ bandes
+    // noires au-dessus/en dessous de l'étage, comme une télé 4:3 en 16:9).
+    const ech = Math.min(canvas.width / 1280, canvas.height / 720);
+    const etageW = 1280 * ech;
+    const etageH = 720 * ech;
+    const etageX = (canvas.width - etageW) / 2;
+    const etageY = (canvas.height - etageH) / 2;
+
     if (video && video.videoWidth > 0 && video.videoHeight > 0) {
       ctx.save();
       if (mirror) {
         ctx.translate(canvas.width, 0);
         ctx.scale(-1, 1);
       }
+      // Le canvas a EXACTEMENT le ratio du flux → plein cadre, jamais
+      // déformé ; en paysage non-caméra (partage d'écran 16:10…) le ratio
+      // diffère → letterbox horizontal classique.
       const videoAspect = video.videoWidth / video.videoHeight;
       const canvasAspect = canvas.width / canvas.height;
       let dw, dh, dx, dy;
@@ -426,25 +473,31 @@ export function MediaOverlay({
         const slide = slides[currentSlide];
         if (slide) {
           const img = getCachedImage(slide.src);
-          if (img) ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+          // ⭐ V4.78 — slide dessiné dans l'étage logique centré (jamais
+          // étiré sur tout un canvas portrait).
+          if (img) ctx.drawImage(img, etageX, etageY, etageW, etageH);
         }
       } else {
         for (const overlayImg of overlayImages) {
           if (!overlayImg.visible) continue;
           const img = getCachedImage(overlayImg.src);
           if (img) {
-            ctx.drawImage(img, overlayImg.x, overlayImg.y, overlayImg.width, overlayImg.height);
+            const x = etageX + overlayImg.x * ech;
+            const y = etageY + overlayImg.y * ech;
+            const w = overlayImg.width * ech;
+            const h = overlayImg.height * ech;
+            ctx.drawImage(img, x, y, w, h);
             // Draw selection border + resize handle if selected
             if (selectedOverlayId === overlayImg.id) {
               ctx.strokeStyle = "#C9A227";
               ctx.lineWidth = 3;
               ctx.setLineDash([8, 4]);
-              ctx.strokeRect(overlayImg.x, overlayImg.y, overlayImg.width, overlayImg.height);
+              ctx.strokeRect(x, y, w, h);
               ctx.setLineDash([]);
               // Poignée de redimensionnement (coin inférieur droit)
-              const handleSize = 12;
-              const hx = overlayImg.x + overlayImg.width - handleSize / 2;
-              const hy = overlayImg.y + overlayImg.height - handleSize / 2;
+              const handleSize = 12 * ech;
+              const hx = x + w - handleSize / 2;
+              const hy = y + h - handleSize / 2;
               ctx.fillStyle = "#C9A227";
               ctx.fillRect(hx, hy, handleSize, handleSize);
               ctx.strokeStyle = "#FFFFFF";
@@ -456,7 +509,9 @@ export function MediaOverlay({
       }
 
       if (textOverlay.visible && textOverlay.text) {
-        ctx.font = `bold ${textOverlay.size}px 'Segoe UI', sans-serif`;
+        const tx = etageX + (textOverlay.x / 100) * etageW;
+        const ty = etageY + (textOverlay.y / 100) * etageH;
+        ctx.font = `bold ${Math.round(textOverlay.size * ech)}px 'Segoe UI', sans-serif`;
         ctx.fillStyle = textOverlay.color;
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
@@ -464,17 +519,15 @@ export function MediaOverlay({
         ctx.shadowBlur = 12;
         ctx.shadowOffsetX = 2;
         ctx.shadowOffsetY = 2;
-        ctx.fillText(textOverlay.text, (textOverlay.x / 100) * canvas.width, (textOverlay.y / 100) * canvas.height);
+        ctx.fillText(textOverlay.text, tx, ty);
         ctx.shadowColor = "transparent";
         ctx.shadowBlur = 0;
         ctx.shadowOffsetX = 0;
         ctx.shadowOffsetY = 0;
         // Draw selection border for text
         if (selectedOverlayId === "text") {
-          const tx = (textOverlay.x / 100) * canvas.width;
-          const ty = (textOverlay.y / 100) * canvas.height;
-          const halfW = Math.min(textOverlay.text.length * textOverlay.size * 0.4, 600);
-          const halfH = textOverlay.size * 0.7;
+          const halfW = Math.min(textOverlay.text.length * textOverlay.size * 0.4, 600) * ech;
+          const halfH = textOverlay.size * 0.7 * ech;
           ctx.strokeStyle = "#C9A227";
           ctx.lineWidth = 2;
           ctx.setLineDash([6, 3]);
@@ -483,7 +536,37 @@ export function MediaOverlay({
         }
       }
     }
-  }, [canvasRef, videoSourceRef, overlayImages, activeTab, slides, currentSlide, showOverlay, textOverlay, isPaused, mirror, selectedOverlayId]);
+
+    // ⭐ V4.78 — MIROIR D'ENREGISTREMENT sur le canvas FIXE 1280×720 :
+    // le MediaRecorder ne voit JAMAIS les dimensions changer (un seul
+    // fichier de replay complet), pendant que la DIFFUSION suit
+    // l'orientation via le canvas dynamique ci-dessus.
+    const rec = recordingCanvasRef?.current;
+    if (rec) {
+      if (rec.width !== 1280 || rec.height !== 720) {
+        rec.width = 1280;
+        rec.height = 720;
+      }
+      const rctx = rec.getContext("2d");
+      if (rctx) {
+        try { rctx.imageSmoothingEnabled = true; rctx.imageSmoothingQuality = "high"; } catch {}
+        rctx.fillStyle = "#000000";
+        rctx.fillRect(0, 0, 1280, 720);
+        const ratioComposite = canvas.width / canvas.height;
+        let dw = 1280, dh = 720, dx = 0, dy = 0;
+        if (ratioComposite > 1280 / 720) {
+          dh = 720;
+          dw = dh * ratioComposite;
+          dx = (1280 - dw) / 2;
+        } else if (ratioComposite < 1280 / 720) {
+          dw = 1280;
+          dh = dw / ratioComposite;
+          dy = (720 - dh) / 2;
+        }
+        try { rctx.drawImage(canvas, dx, dy, dw, dh); } catch {}
+      }
+    }
+  }, [canvasRef, videoSourceRef, recordingCanvasRef, overlayImages, activeTab, slides, currentSlide, showOverlay, textOverlay, isPaused, mirror, selectedOverlayId]);
 
   useEffect(() => {
     const render = () => {

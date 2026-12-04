@@ -209,11 +209,79 @@ export function LiveStudioClient({
   const previewContainerRef = useRef<HTMLDivElement>(null);
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const recordedChunksRef = useRef<Blob[]>([]);
+  // ⭐ V4.78 — Canvas FIXE 1280×720 (miroir du composite) : il nourrit le
+  // MediaRecorder. La diffusion suit l'orientation (canvas dynamique +
+  // échange de track), l'enregistrement du replay ne change JAMAIS de
+  // dimensions → un seul fichier de replay complet, jamais interrompu.
+  const recordingCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  useEffect(() => {
+    if (typeof document === "undefined") return;
+    recordingCanvasRef.current = document.createElement("canvas");
+  }, []);
 
-  // ⭐ V4.76 — REVERT V4.71 « orientation dynamique » : le redimensionnement
-  // du canvas composite APRÈS canvas.captureStream() gèle le track publié
-  // (écran noir studio + spectateurs + enregistrement, overlays inopérants).
-  // Retour au canvas FIXE 1280×720 (letterbox) — la chaîne qui fonctionnait.
+  // ⭐ V4.78 — ORIENTATION DYNAMIQUE (portrait / paysage) — la fonction
+  // demandée par le pasteur, refaite SAINEMENT (l'approche V4.71 gelait
+  // le track publié → écrans noirs) :
+  //  · le canvas composite épouse les dimensions réelles du flux (720×1280
+  //    portrait / 1280×720 paysage) — l'aperçu ET la diffusion suivent ;
+  //  · À CHAQUE ROTATION PENDANT LE DIRECT : le track PUBLIÉ est ÉCHANGÉ
+  //    (unpublish + publish) = renégociation PROPRE côté SFU. Jamais de
+    //    changement de résolution À L'INTÉRIEUR d'un même flux RTP (c'était
+  //    la cause d'écran noir). L'egress HLS est un RoomComposite : il se
+  //    réabonne tout seul à la nouvelle piste ;
+  //  · l'enregistrement vient du canvas FIXE séparé → replay intact ;
+  //  · AUCUNE applyConstraints : sur mobile la rotation est déjà naturelle
+  //    (Chrome/WebView tourne les frames), et forcer width/height
+  //    redémarrait la caméra en pleine diffusion.
+  const [estPortrait, setEstPortrait] = useState(true);
+  useEffect(() => {
+    if (typeof window === "undefined" || !window.matchMedia) return;
+    const mq = window.matchMedia("(orientation: portrait)");
+    setEstPortrait(mq.matches);
+    let echangeEnCours = false;
+    const majOrientation = async () => {
+      setEstPortrait(mq.matches);
+      const room = roomRef.current;
+      const canvas = canvasRef.current;
+      if (!isLive || echangeEnCours || !room || !canvas) return;
+      echangeEnCours = true;
+      try {
+        // Laisser le MediaOverlay redessiner AU MOINS une frame après le
+        // changement d'orientation : le nouveau track démarre avec les
+        // BONNES dimensions (portrait ou paysage), pas les anciennes.
+        await new Promise<void>((resolve) =>
+          requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
+        );
+        const ancienStream = overlayStreamRef.current;
+        const ancienTrack = ancienStream?.getVideoTracks()[0] ?? null;
+        const nouveauStream = canvas.captureStream(30);
+        const nouveauTrack = nouveauStream.getVideoTracks()[0];
+        if (!nouveauTrack) return;
+        overlayStreamRef.current = nouveauStream;
+        try {
+          if (ancienTrack) room.localParticipant.unpublishTrack(ancienTrack);
+        } catch (err) {
+          console.warn("[studio] unpublish ancien track:", err);
+        }
+        await room.localParticipant.publishTrack(nouveauTrack, {
+          source: Track.Source.Camera,
+          name: "composite",
+        });
+        try { ancienTrack?.stop(); } catch {}
+        console.log("[studio] Orientation changée — track composite republié (renégociation propre)");
+      } catch (err) {
+        console.error("[studio] Échange de track à l'orientation échoué:", err);
+      } finally {
+        echangeEnCours = false;
+      }
+    };
+    mq.addEventListener("change", majOrientation);
+    window.addEventListener("orientationchange", majOrientation);
+    return () => {
+      mq.removeEventListener("change", majOrientation);
+      window.removeEventListener("orientationchange", majOrientation);
+    };
+  }, [isLive]);
   // ⭐ V3.37 — VRAI format d'enregistrement choisi par le navigateur (webm
   // sur Chrome/Firefox, mp4 sur iPhone/Safari : l'ancien code forçait webm,
   // format que Safari ne sait PAS enregistrer → aucun replay local sur
@@ -772,7 +840,20 @@ export function LiveStudioClient({
 
       // ─── 3. Enregistrement local du replay (dès la connexion, AVANT
       //     l'egress : le replay ne perd rien du direct) ───
-      const recordStream = overlayStreamRef.current || localStreamRef.current;
+      // ⭐ V4.78 — Le MediaRecorder s'appuie sur le canvas FIXE 1280×720
+      // (miroir du composite dessiné par MediaOverlay) : il ne subit NI les
+      // changements d'orientation NI les échanges de track — le replay est
+      // un seul fichier, complet et lisible. Repli : l'ancien flux canvas.
+      let recordStream: MediaStream | null = null;
+      const canvasFixe = recordingCanvasRef.current;
+      if (canvasFixe && typeof canvasFixe.captureStream === "function") {
+        try {
+          recordStream = canvasFixe.captureStream(30);
+        } catch (err) {
+          console.warn("[studio] captureStream du canvas fixe indisponible:", err);
+        }
+      }
+      if (!recordStream) recordStream = overlayStreamRef.current || localStreamRef.current;
       if (recordStream && typeof MediaRecorder !== "undefined" && !mediaRecorderRef.current) {
         try {
           const combinedStream = new MediaStream();
@@ -2060,9 +2141,21 @@ export function LiveStudioClient({
                 <span className="hidden sm:inline">{screenSharing ? "Stop écran" : "Partager écran"}</span>
               </button>
 
+              {/* ⭐ V4.78 — indicateur d'orientation DYNAMIQUE : l'aperçu et
+                  la diffusion suivent le portrait / paysage de l'appareil ;
+                  à chaque rotation pendant le direct, la piste publiée est
+                  ré-négociée proprement (pas d'écran noir). */}
+              <span
+                className="flex items-center gap-1.5 px-3 py-2.5 rounded-lg text-xs font-semibold bg-[#C9A227]/10 text-[#a3821c]"
+                title="L'écran caméra suit automatiquement l'orientation du téléphone (portrait ou paysage)"
+              >
+                {estPortrait ? "📱 Portrait" : "🖥 Paysage"}
+              </span>
+
               <MediaOverlay
                 canvasRef={canvasRef}
                 videoSourceRef={videoRef}
+                recordingCanvasRef={recordingCanvasRef}
                 isLive={isLive}
                 isPaused={isPaused}
                 mirror={cameraOn && !screenSharing}
