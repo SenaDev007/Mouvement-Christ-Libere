@@ -83,7 +83,7 @@ export async function GET(req: Request) {
         corps = `La fête de l'Éternel ${evenement.titre}${nomHebreu} approche : elle entre ${new Date(evenement.entree).toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" })} au coucher du soleil. Préparez vos cœurs. ${evenement.reference ?? ""}`;
       } else if (joursRestants === 3) {
         titre = `📅 Dans 3 jours — ${evenement.titre}`;
-        corps = `Nous sommes à 3 jours de ${evenement.titre}${nomHebreu}. Le shofar retentira dans Yeshua Connect à l'entrée de la solennité, au coucher du soleil.`;
+        corps = `Nous sommes à 3 jours de ${evenement.titre}${nomHebreu}. Le shofar retentira dans la Messagerie à l'entrée de la solennité, au coucher du soleil.`;
       } else if (joursRestants === 1) {
         titre = `📯 Demain soir — ${evenement.titre}`;
         corps = `Dans 24 heures, ${evenement.titre}${nomHebreu} entre au coucher du soleil (${new Date(evenement.entree).toLocaleTimeString("fr-FR", { timeZone: "Asia/Jerusalem", hour: "2-digit", minute: "2-digit" })} à Jérusalem). Le shofar retentira dans la communauté.`;
@@ -134,7 +134,7 @@ export async function GET(req: Request) {
             JSON.parse(user.pushSubscription),
             JSON.stringify({
               title: "🕯️ Shabbat Shalom",
-              body: `Le Shabbat entre ce soir au coucher du soleil (${heureJerusalem} à Jérusalem). Le shofar retentira dans Yeshua Connect — préparez votre cœur et votre maison.`,
+              body: `Le Shabbat entre ce soir au coucher du soleil (${heureJerusalem} à Jérusalem). Le shofar retentira dans la Messagerie — préparez votre cœur et votre maison.`,
               url: "/communaute",
               icon: "/icons/icon-192.png",
               tag: "shabbat-v36",

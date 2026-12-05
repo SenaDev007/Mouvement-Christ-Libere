@@ -73,7 +73,7 @@ export default function SecretariatRapportsPage() {
       type: "annonces" as const,
       titre: "Registre des annonces du ministère",
       description:
-        "Annonces publiées et brouillons de la période, par catégorie, avec mention du relais Yeshua Connect.",
+        "Annonces publiées et brouillons de la période, par catégorie, avec mention du relais Messagerie.",
       bouton: "Générer le registre",
     },
   ];

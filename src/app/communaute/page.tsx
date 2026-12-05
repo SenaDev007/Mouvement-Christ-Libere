@@ -13,7 +13,7 @@ export const dynamic = "force-dynamic"; // Force dynamic — évite le pré-rend
 export const metadata = {
   title: "Communauté chrétienne en ligne | Christ Libère",
   description:
-    "Rejoignez la communauté chrétienne du Mouvement Christ Libère : Yeshua Connect, intercession, calendrier biblique et vie de foi partagée — où que vous soyez.",
+    "Rejoignez la communauté chrétienne du Mouvement Christ Libère : la Messagerie, intercession, calendrier biblique et vie de foi partagée — où que vous soyez.",
   alternates: { canonical: "/communaute" },
 };
 
@@ -111,20 +111,20 @@ export default async function CommunautePage() {
       <section className="py-24 bg-[#2A0E3D] relative overflow-hidden">
         <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[800px] h-[400px] bg-[#C9A227]/5 blur-[100px] rounded-full pointer-events-none" />
         <div className="relative max-w-4xl mx-auto px-4 text-center">
-          <p className="text-xs uppercase tracking-[0.3em] text-[#C9A227] font-semibold mb-4">Yeshua Connect</p>
+          <p className="text-xs uppercase tracking-[0.3em] text-[#C9A227] font-semibold mb-4">Messagerie</p>
           <h2 className="font-serif text-3xl sm:text-4xl md:text-5xl font-extrabold text-[#FAF6EF] leading-tight mb-6">
             Le chat en temps réel
           </h2>
           <p className="text-base md:text-lg text-[#FAF6EF]/60 leading-relaxed max-w-2xl mx-auto mb-10">
             Messagerie type WhatsApp, appels audio/vidéo, canaux d'annonces, partage de versets bibliques,
-            intercession communautaire — tout est centralisé dans Yeshua Connect.
+            intercession communautaire — tout est centralisé dans la Messagerie.
           </p>
           <Link
             href="/yeshua-connect"
             className="inline-flex items-center justify-center px-8 py-4 rounded-full bg-[#C9A227] hover:bg-[#DDBE55] text-[#1E0F2B] font-sans font-bold text-base shadow-lg transition-all duration-300"
           >
             <MessageSquare className="w-5 h-5 mr-2" />
-            Ouvrir Yeshua Connect
+            Ouvrir la Messagerie
             <ChevronRight className="w-4 h-4 ml-2" />
           </Link>
         </div>

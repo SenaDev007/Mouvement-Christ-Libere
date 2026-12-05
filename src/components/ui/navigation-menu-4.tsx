@@ -91,7 +91,7 @@ const navigationLinks = [
     submenu: true,
     type: "simple",
     items: [
-      { href: "/yeshua-connect", label: "Yeshua Connect — Chat" },
+      { href: "/yeshua-connect", label: "Messagerie" },
       // ⭐ V3.2 — Intercession et Dispersés d'Israël regroupés sous le bouton
       // principal « Communauté » (demande explicite).
       { href: "/intercession", label: "Intercession" },
@@ -597,7 +597,7 @@ export function ContextualNav() {
                       className="flex items-center gap-2 px-4 py-2 text-sm text-[#1E0F2B] hover:bg-[#2A0E3D]/5 transition-colors"
                     >
                       <MessageSquare className="w-4 h-4 text-[#8A8378]" />
-                      Yeshua Connect
+                      Messagerie
                     </Link>
                     {/* ⭐ V3.2 — « Carte des dispersés » retirée du menu
                         utilisateur : désormais sous le bouton principal

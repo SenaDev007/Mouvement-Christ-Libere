@@ -43,7 +43,7 @@ const NAV_GROUPS = [
     label: "Communauté",
     items: [
       { label: "Canaux", href: "/communaute" },
-      { label: "Yeshua Connect", href: "/yeshua-connect" },
+      { label: "Messagerie", href: "/yeshua-connect" },
       { label: "Intercession", href: "/intercession" },
       // ⭐ V3.2 — Dispersés d'Israël regroupé sous « Communauté ».
       { label: "Dispersés", href: "/disperses" },

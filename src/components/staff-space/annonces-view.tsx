@@ -796,7 +796,7 @@ export function AnnoncesView({ apiBase, sousTitre }: AnnoncesViewProps) {
                       {annonce.relayedToYeshua && (
                         <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-[#C9A227]/10 text-[#a3821c] border border-[#c9a227]/50">
                           <Check className="w-3 h-3" />
-                          Relayée Yeshua Connect
+                          Relayée dans la Messagerie
                         </span>
                       )}
                     </div>
@@ -863,7 +863,7 @@ export function AnnoncesView({ apiBase, sousTitre }: AnnoncesViewProps) {
                       onClick={() => {
                         if (
                           confirm(
-                            "Relayer cette publication dans le canal d'annonces de Yeshua Connect (toute la communauté la recevra) ?"
+                            "Relayer cette publication dans le canal d'annonces de la Messagerie (toute la communauté la recevra) ?"
                           )
                         )
                           relayer(annonce);
@@ -1180,7 +1180,7 @@ export function AnnoncesView({ apiBase, sousTitre }: AnnoncesViewProps) {
                       placeholder={
                         form.type === "actualite"
                           ? "Racontez la nouvelle : ce qui s'est passé, quand, avec qui… le compte rendu complet de l'événement…"
-                          : "Rédigez le texte complet du communiqué officiel — il sera visible sur la page publique, dans le Hero du site et, si relayée, dans la communauté Yeshua Connect…"
+                          : "Rédigez le texte complet du communiqué officiel — il sera visible sur la page publique, dans le Hero du site et, si relayée, dans la communauté Messagerie…"
                       }
                     />
                   </div>
@@ -1296,8 +1296,8 @@ export function AnnoncesView({ apiBase, sousTitre }: AnnoncesViewProps) {
                     />
                     <span className="text-xs font-semibold text-[#1e0f2b]">
                       {form.type === "actualite"
-                        ? "Partager la nouvelle dans Yeshua Connect"
-                        : "Relayer dans Yeshua Connect"}
+                        ? "Partager la nouvelle dans la Messagerie"
+                        : "Relayer dans la Messagerie"}
                       <span className="text-[#8a8378] font-normal">
                         {" "}
                         (canal d&apos;annonces — toute la communauté)

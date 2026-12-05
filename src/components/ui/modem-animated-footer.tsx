@@ -62,7 +62,7 @@ const COLONNES: { titre: string; liens: FooterLink[] }[] = [
   {
     titre: "Communauté",
     liens: [
-      { label: "Yeshua Connect", href: "/yeshua-connect" },
+      { label: "Messagerie", href: "/yeshua-connect" },
       { label: "Intercession", href: "/intercession" },
       { label: "Dispersés d'Israël", href: "/disperses" },
       { label: "Contribuer (Don/Dîme)", href: "/contribuer" },
@@ -135,7 +135,7 @@ export const Footer = ({
               </div>
 
               {/* ⭐ V4.80 — Bouton Play Store : télécharger l'application
-                  mobile Yeshua Connect. Badge officiel Google (« Disponible
+                  mobile Messagerie. Badge officiel Google (« Disponible
                   sur Google Play ») auto-hébergé dans /images — le clic
                   ouvre directement la fiche Play Store dans l'onglet (ou
                   l'application Play Store sur mobile). */}
@@ -147,7 +147,7 @@ export const Footer = ({
                   href="https://play.google.com/store/apps/details?id=mouvement.christlibere.yeshuaconnect"
                   target="_blank"
                   rel="noopener noreferrer"
-                  aria-label="Télécharger l'application Yeshua Connect sur Google Play"
+                  aria-label="Télécharger l'application Messagerie sur Google Play"
                   className="inline-flex rounded-lg overflow-hidden transition-all duration-300 hover:scale-105 hover:shadow-lg hover:shadow-accent-yellow/25 focus:outline-none focus:ring-2 focus:ring-accent-yellow/60"
                 >
                   <Image

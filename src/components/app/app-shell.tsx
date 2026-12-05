@@ -102,7 +102,7 @@ const MENU_GROUPS: { label: string; items: DrawerItem[] }[] = [
     label: "Communauté",
     items: [
       // ⭐ Le canal de communication — la raison d'être initiale de l'app.
-      { href: "/app/yeshua-connect", label: "Yeshua Connect — Chat", icon: MessageSquare, highlight: true },
+      { href: "/app/yeshua-connect", label: "Messagerie", icon: MessageSquare, highlight: true },
       { href: "/app/intercession", label: "Intercession", icon: Heart },
       { href: "/app/disperses", label: "Dispersés d'Israël", icon: Globe2, isolole: true },
     ],

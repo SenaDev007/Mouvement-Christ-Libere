@@ -179,7 +179,7 @@ export function EditServantModal({ servant, open, onClose }: EditServantModalPro
               </p>
             )}
             <p className="text-[10px] text-[#1e0f2b]/60 mt-2 leading-relaxed">
-              Photo affichée sur le site public ET synchronisée vers Yeshua Connect
+              Photo affichée sur le site public ET synchronisée vers la Messagerie
               (canaux vocaux, chat) — compressée ≤ 60 Ko.
             </p>
             {photoUrl && (

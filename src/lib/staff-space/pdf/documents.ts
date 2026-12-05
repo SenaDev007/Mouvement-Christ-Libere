@@ -275,7 +275,7 @@ export async function genererRegistreAnnonces(
       ligne++;
     }
     if (a.relayedToYeshua) {
-      dessinerTexte(ctx, "→ Relayée dans Yeshua Connect", MARGE + 4, ctx.y, {
+      dessinerTexte(ctx, "→ Relayée dans la Messagerie", MARGE + 4, ctx.y, {
         taille: 7.5,
         couleur: OR,
       });

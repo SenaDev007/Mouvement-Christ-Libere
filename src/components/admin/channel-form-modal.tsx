@@ -204,8 +204,8 @@ export function ChannelFormModal({
 
       onSaved?.(
         isEdit
-          ? `Canal « ${name.trim()} » mis à jour ✓ — visible immédiatement dans Yeshua Connect`
-          : `Canal « ${name.trim()} » créé ✓ — il apparaît désormais dans Yeshua Connect`
+          ? `Canal « ${name.trim()} » mis à jour ✓ — visible immédiatement dans la Messagerie`
+          : `Canal « ${name.trim()} » créé ✓ — il apparaît désormais dans la Messagerie`
       );
 
       // Reset (mode création) + fermeture + rafraîchissement des listes
@@ -234,8 +234,8 @@ export function ChannelFormModal({
       title={isEdit ? "Modifier le canal" : "Nouveau canal"}
       subtitle={
         isEdit
-          ? "Les changements sont visibles immédiatement dans Yeshua Connect."
-          : "Le canal créé apparaîtra directement dans Yeshua Connect."
+          ? "Les changements sont visibles immédiatement dans la Messagerie."
+          : "Le canal créé apparaîtra directement dans la Messagerie."
       }
       size="lg"
     >
@@ -243,7 +243,7 @@ export function ChannelFormModal({
         <ModalError error={error} />
 
         {/* Photo du canal */}
-        <ModalField label="Photo du canal" help="Carrée, compressée automatiquement (≤ 60 Ko) — affichée dans la liste Yeshua Connect.">
+        <ModalField label="Photo du canal" help="Carrée, compressée automatiquement (≤ 60 Ko) — affichée dans la liste Messagerie.">
           <div className="flex items-center gap-4">
             <div className="relative w-20 h-20 rounded-2xl overflow-hidden border-2 border-[#c9a227]/50 bg-[#C9A227]/10 flex items-center justify-center flex-shrink-0">
               {avatarUrl ? (
@@ -374,7 +374,7 @@ export function ChannelFormModal({
         {/* Aperçu live */}
         <div className="p-3 rounded-xl bg-[#C9A227]/10 border border-[#c9a227]/40">
           <p className="text-[10px] uppercase tracking-wider font-bold text-[#8a8378] mb-2 flex items-center gap-1">
-            <Check className="w-3 h-3 text-[#a3821c]" /> Aperçu dans Yeshua Connect
+            <Check className="w-3 h-3 text-[#a3821c]" /> Aperçu dans la Messagerie
           </p>
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 rounded-xl overflow-hidden flex items-center justify-center flex-shrink-0 bg-white text-[#1e0f2b] text-sm font-bold">

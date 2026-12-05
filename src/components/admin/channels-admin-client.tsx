@@ -103,7 +103,7 @@ export function ChannelsAdminClient({ channels, communities }: ChannelsAdminClie
             Canaux
           </h1>
           <p className="text-sm text-[#8a8378] mt-1">
-            Synchronisés en direct avec Yeshua Connect — canaux, groupes et salons vocaux.
+            Synchronisés en direct avec la Messagerie — canaux, groupes et salons vocaux.
           </p>
         </div>
         <button

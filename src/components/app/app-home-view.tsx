@@ -202,7 +202,7 @@ export function AppHomeView({ hero }: { hero: HeroConfig }) {
             </span>
             <span className="min-w-0 flex-1">
               <span className="block font-serif font-bold text-lg leading-tight">
-                Yeshua Connect
+                Messagerie
               </span>
               <span className="block text-xs sm:text-sm text-[#1E0F2B]/75 font-medium">
                 Le canal de communication du Mouvement — messages, canaux,

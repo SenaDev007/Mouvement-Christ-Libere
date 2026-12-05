@@ -18,7 +18,7 @@ import type { Metadata } from "next";
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  title: "Yeshua Connect — Chat",
+  title: "Messagerie",
   robots: { index: false, follow: false },
   alternates: { canonical: "/yeshua-connect" },
 };

@@ -108,7 +108,7 @@ export default function ConfidentialitePage() {
                 ["Formulaires de contact (Site)", "nom, coordonnée (email ou téléphone) et message — uniquement si vous nous écrivez volontairement."],
                 ["Témoignages", "prénom/pseudonyme et contenu du témoignage, si vous choisissez d'en publier un."],
                 ["Comptes membres (Site et Application)", "nom, email et mot de passe chiffré ; sur l'Application : photo de profil, bio, téléphone, ville et pays si vous les renseignez."],
-                ["Messagerie Yeshua Connect (Application)", "conversations, messages texte, messages vocaux (enregistrés via le micro uniquement quand vous appuyez sur le bouton) et pièces jointes — visibles par les participants des conversations concernées."],
+                ["Messagerie (Application)", "conversations, messages texte, messages vocaux (enregistrés via le micro uniquement quand vous appuyez sur le bouton) et pièces jointes — visibles par les participants des conversations concernées."],
                 ["Notifications push (Application)", "un identifiant technique de l'appareil (jeton Firebase) associé à votre compte pour recevoir annonces et rappels du ministère. Aucune donnée de localisation n'est collectée."],
                 ["Stockage hors-ligne (Application)", "une copie du contenu public est conservée sur votre appareil (base locale), ainsi que vos brouillons non envoyés — tout est supprimé automatiquement en désinstallant l'Application."],
                 ["Vidéos et lives", "interactions publiques (chat, réactions) liées aux retransmissions YouTube."],

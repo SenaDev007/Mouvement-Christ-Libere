@@ -358,7 +358,7 @@ export async function POST(req: NextRequest) {
             if (caller?.name) callerName = caller.name;
           } catch { /* nom optionnel */ }
           await sendPushToUser(callee.userId, {
-            title: "Appel entrant — Yeshua Connect",
+            title: "Appel entrant — Messagerie",
             body: `${callerName} vous appelle (${type === "video" ? "vidéo" : "audio"})`,
             data: {
               type: "incoming_call",

@@ -1308,7 +1308,7 @@ export function MessagingView() {
         const isMuted = mutedConversationsRef.current.has(msg.conversationId);
         if (isHidden && !isMuted && typeof window !== "undefined" && "Notification" in window && Notification.permission === "granted") {
           const conv = conversationsRef.current.find(c => c.id === msg.conversationId);
-          const title = conv?.name || "Yeshua Connect";
+          const title = conv?.name || "Messagerie";
           const contentPreview = (msg.content || (msg.attachmentName ? `📎 ${msg.attachmentName}` : "Nouveau message")).substring(0, 200);
           const body = `${msg.senderName}: ${contentPreview}`;
           // ⭐ V4.55 — PWA supprimée (app mobile officielle) : notification
@@ -4368,7 +4368,7 @@ export function MessagingView() {
               </button>
               <h2 className="text-sm font-bold text-[#FAF6EF] flex items-center gap-1.5 min-w-0">
                 <Sparkles className="w-4 h-4 text-[#C9A227] flex-shrink-0" />
-                <span className="truncate">Yeshua Connect</span>
+                <span className="truncate">Messagerie</span>
               </h2>
             </div>
             <div className="flex items-center gap-1">

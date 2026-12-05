@@ -370,7 +370,7 @@ export const DEFAULT_HEROES: Record<string, HeroConfig> = {
     subtitle:
       "Des espaces d'échange organisés par thème, modérés avec attention, pour grandir ensemble dans la foi. Canaux ouverts, canaux restreints chiffrés, intercession — à chacun son rythme.",
     backgroundImage: "https://images.unsplash.com/photo-1511632765486-a0a80de485a5?q=80&w=1920&auto=format&fit=crop",
-    ctaLabel: "Ouvrir Yeshua Connect",
+    ctaLabel: "Ouvrir la Messagerie",
     ctaHref: "/yeshua-connect",
     cta2Label: "",
     cta2Href: "",

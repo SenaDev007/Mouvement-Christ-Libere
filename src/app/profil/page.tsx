@@ -347,7 +347,7 @@ export default function ProfilPage() {
             </p>
           )}
           <p className="text-[10px] text-[#8A8378] mt-2">
-            JPG/PNG · recadrée en carré · compressée ≤ 60 Ko · visible dans Yeshua Connect
+            JPG/PNG · recadrée en carré · compressée ≤ 60 Ko · visible dans la Messagerie
           </p>
         </motion.div>
 
