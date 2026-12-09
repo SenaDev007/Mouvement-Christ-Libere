@@ -8,7 +8,7 @@
 
 import { NextRequest, NextResponse, after } from "next/server";
 import { db } from "@/lib/db";
-import { ensureChannelAvatarUrl, ensureChannelIsDirectColumn, ensureVoiceVideoColumns, ensureServantLocationColumns, ensureIntercessionAudioColumns, ensureIntercessionContactColumns, ensureHeroSectionsTable, ensureVideoCategoryColumn, ensureLiveCategoryColumn, ensureBiographyPhotoColumn, ensureTiktokMp4UrlColumn } from "@/lib/ensure-schema";
+import { ensureChannelAvatarUrl, ensureChannelIsDirectColumn, ensureVoiceVideoColumns, ensureServantLocationColumns, ensureIntercessionAudioColumns, ensureIntercessionContactColumns, ensureHeroSectionsTable, ensureVideoCategoryColumn, ensureLiveCategoryColumn, ensureBiographyPhotoColumn, ensureTiktokMp4UrlColumn, ensureCroyantTestimoniesTable } from "@/lib/ensure-schema";
 import { annoncerLiveProgramme } from "@/lib/live-announcement-relay";
 // ⭐ V3.85 — Miniature TikTok automatique à la création d'une vidéo.
 // ⭐ V4.24 — liens courts vm./vt.tiktok.com résolus en URL canonique.
@@ -39,6 +39,13 @@ const ENTITY_MAP = {
   calendar: "liturgicalEvent",
   // ⭐ V3.45 — Sections hero paramétrables (/admin/heroes)
   heroes: "heroSection",
+  // ⭐ V2.29.9 — Vies transformées : la route [id] acceptait déjà
+  // croyantstemoignages (PATCH/DELETE des actions web) ; le GET liste
+  // permet au back-office natif Flutter de porter le module complet.
+  croyantstemoignages: "croyantTestimony",
+  // ⭐ V2.29.9 — Membres Live (/admin/live-members, page serveur du web) :
+  // lecture seule pour la table native Flutter (aucune écriture exposée).
+  livemembers: "liveMember",
 } as const;
 
 type EntityName = keyof typeof ENTITY_MAP;
