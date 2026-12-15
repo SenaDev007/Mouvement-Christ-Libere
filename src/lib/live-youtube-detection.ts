@@ -45,17 +45,26 @@
  *   - LiveStream."autoSource"         : "YOUTUBE" pour un live détecté ;
  *   - LiveStream."youtubeBroadcastId" : videoId du broadcast (idempotence).
  *
- * DÉCLENCHÉ PAR :
- *   - cron vercel.json « detect-live-youtube » (toutes les minutes) ;
- *   - DÉCLENCHEMENT OPPORTUNISTE côté lecteurs : toute consultation de
- *     /api/live/upcoming, /api/live/active ou /api/live/next (pollés par
- *     les bandeaux web et l'app mobile) lance une passe si la dernière a
- *     plus de 60 s — la détection fonctionne même sans plan Vercel Cron
- *     à la minute, tant qu'un visiteur (web ou app) est présent.
+ * DÉCLENCHÉ PAR — ⭐ V4.60 : UNIQUEMENT le mercredi, fenêtre du direct :
+ *   - cron vercel.json « detect-live-youtube » toutes les 4 minutes,
+ *     du mercredi 21h00 GMT au jeudi 04h00 GMT (direct du mercredi
+ *     22h GMT + fin de direct + capture du replay) ;
+ *   - AUCUN autre déclencheur : fini le cron toutes les minutes et le
+ *     déclenchement opportuniste des routes publiques (supprimés — ils
+ *     gardaient la base Neon et le backend éveillés 24 h/24).
+ *
+ * VERROU HORAIRE DUR (défense en profondeur) : même si un planificateur
+ * quelconque (Vercel, externe, appel manuel) touche la route hors
+ * fenêtre, la passe retourne IMMÉDIATEMENT {horsFenetre: true} —
+ * ZÉRO accès base, ZÉRO appel YouTube. Neon dort tout le reste de la
+ * semaine. Fenêtre ajustable via LIVE_WATCH_DAY_UTC (défaut 3 =
+ * mercredi), LIVE_WATCH_START_UTC (défaut 21) et LIVE_WATCH_END_UTC
+ * (défaut 4, heure du lendemain).
  *
  * GARANTIES : best-effort intégral (aucune exception ne remonte aux
  * routes), idempotent (verrou globalThis par process + transition avec
- * garde de statut), throttle opportuniste en base (SiteSetting).
+ * garde de statut), throttle search.list API key en base (SiteSetting,
+ * quota YouTube).
  */
 
 import { db } from "@/lib/db";
@@ -66,11 +75,7 @@ import { notifierUtilisateursWebLive } from "@/lib/web-push-live";
 //  Constantes
 // ─────────────────────────────────────────────────────────────────────────
 
-const CLE_DERNIERE_PASSE = "live_detection_derniere_passage";
 const CLE_DERNIERE_RECHERCHE_API = "live_detection_search_derniere";
-
-/** Minimum entre deux passes opportunistes (les crons ne sont pas throttles). */
-const INTERVALLE_OPPORTUNISTE_MS = 60_000;
 
 /** Minimum entre deux search.list API-key (100 unités d'API — quota). */
 const INTERVALLE_RECHERCHE_API_MS = 15 * 60_000;
@@ -96,6 +101,35 @@ export interface ResumePasse {
   livesTermines: string[];
   replaysCreees: string[];
   erreurs: string[];
+  /** ⭐ V4.60 — true si la passe est sortie AVANT tout accès base/YouTube
+   *  (hors fenêtre du mercredi 22h GMT). La veille ne travaille que dans
+   *  la fenêtre : Neon et le backend dorment le reste de la semaine. */
+  horsFenetre: boolean;
+}
+
+// ─────────────────────────────────────────────────────────────────────────
+//  ⓪ VERROU HORAIRE — la veille ne vit QUE le soir du direct
+// ─────────────────────────────────────────────────────────────────────────
+
+/**
+ * Fenêtre de veille (UTC/GMT) : du mercredi LIVE_WATCH_START_UTC h au
+ * jeudi LIVE_WATCH_END_UTC h. Défaut : mercredi 21h00 → jeudi 04h00 —
+ * le direct a lieu le mercredi à 22h GMT ; la fenêtre couvre le début
+ * (même si YouTube/le serviteur démarre un peu tôt) et la fin (détection
+ * de l'arrêt + capture du replay dans la foulée).
+ *
+ * Hors fenêtre → false : l'appelant retourne sans TOUCHER la base ni
+ * YouTube. C'est le garant du sommeil de Neon le reste de la semaine.
+ */
+export function passeDansFenetre(now: Date = new Date()): boolean {
+  const jour = Number(process.env.LIVE_WATCH_DAY_UTC ?? "3"); // 3 = mercredi
+  const hDebut = Number(process.env.LIVE_WATCH_START_UTC ?? "21"); // 21h GMT
+  const hFin = Number(process.env.LIVE_WATCH_END_UTC ?? "4"); // 04h GMT (jeudi)
+  const jourActuel = now.getUTCDay();
+  const heure = now.getUTCHours();
+  if (jourActuel === jour) return heure >= hDebut; // mercredi à partir de 21h
+  if (jourActuel === (jour + 1) % 7) return heure < hFin; // jeudi jusqu'à 04h
+  return false; // tout le reste de la semaine : la fenêtre est fermée
 }
 
 // ─────────────────────────────────────────────────────────────────────────
@@ -111,33 +145,6 @@ async function assurerColonnesDetection(): Promise<void> {
     `ALTER TABLE "LiveStream" ADD COLUMN IF NOT EXISTS "youtubeBroadcastId" TEXT`,
   );
   colonnesOk = true;
-}
-
-/** Dernière passe opportuniste (epoch ms) — null si jamais/inconnu. */
-async function lireDernierePasse(): Promise<number | null> {
-  try {
-    const ligne = await db.siteSetting.findUnique({
-      where: { key: CLE_DERNIERE_PASSE },
-    });
-    if (!ligne) return null;
-    const n = Number(ligne.value);
-    return Number.isFinite(n) && n > 0 ? n : null;
-  } catch {
-    return null;
-  }
-}
-
-async function noterPasse(): Promise<void> {
-  try {
-    const maintenant = Date.now().toString();
-    await db.siteSetting.upsert({
-      where: { key: CLE_DERNIERE_PASSE },
-      create: { key: CLE_DERNIERE_PASSE, value: maintenant },
-      update: { value: maintenant },
-    });
-  } catch {
-    /* non bloquant */
-  }
 }
 
 async function lireDerniereRechercheApi(): Promise<number> {
@@ -165,28 +172,27 @@ async function noterRechercheApi(): Promise<void> {
 }
 
 /**
- * Déclencheur OPPORTUNISTE : lance une passe si la dernière date de plus
- * de 60 s. Appelé par les routes publiques /api/live/upcoming, /active et
- * /next (pollées par les bandeaux du site ET de l'app mobile) DANS un
- * after() — la promesse DOIT être attendue par l'appelant : sur Vercel,
- * l'instance serverless peut être gelée dès que le after() se termine,
- * une tâche non attendue serait tuée à mi-course. Ne JAMAIS jeter.
+ * Point d'entrée de la passe (cron du mercredi). ⭐ V4.60 : le verrou
+ * horaire est évalué AVANT toute autre instruction — hors fenêtre du
+ * mercredi 22h GMT, retour immédiat : ni base (Neon reste endormie),
+ * ni YouTube, ni log. La signature garde `origine` pour les journaux
+ * ("cron" | "manuel").
  */
-export async function lancerDetectionOpportuniste(): Promise<void> {
-  try {
-    if (g.__liveDetectionEnVol) return; // déjà en cours dans ce process
-    const derniere = await lireDernierePasse();
-    if (derniere && Date.now() - derniere < INTERVALLE_OPPORTUNISTE_MS) return;
-    await lancerDetectionPasse("opportuniste");
-  } catch {
-    /* silencieux intégral */
-  }
-}
-
-/** Point d'entrée cron / routes : passe complète, erreurs absorbées. */
 export async function lancerDetectionPasse(
-  origine: "cron" | "opportuniste" = "cron",
+  origine: "cron" | "manuel" = "cron",
 ): Promise<ResumePasse> {
+  // ⓪ VERROU HORAIRE — première instruction, AUCUN accès base/YouTube.
+  if (!passeDansFenetre()) {
+    return {
+      broadcastsActifs: 0,
+      livesCrees: [],
+      livesAdoptes: [],
+      livesTermines: [],
+      replaysCreees: [],
+      erreurs: [],
+      horsFenetre: true,
+    };
+  }
   if (g.__liveDetectionEnVol) {
     return g.__liveDetectionEnVol; // dédoublonnage par process
   }
@@ -503,6 +509,7 @@ async function executerPasse(origine: string): Promise<ResumePasse> {
     livesTermines: [],
     replaysCreees: [],
     erreurs: [],
+    horsFenetre: false,
   };
 
   try {
@@ -616,17 +623,17 @@ async function executerPasse(origine: string): Promise<ResumePasse> {
       }
     }
 
-    await noterPasse();
     if (
-      origine === "cron" ||
       resume.livesCrees.length ||
       resume.livesAdoptes.length ||
-      resume.livesTermines.length
+      resume.livesTermines.length ||
+      resume.erreurs.length
     ) {
       console.log(
         `[live-detection] passe (${origine}) : ${resume.broadcastsActifs} broadcast(s) en direct, ` +
           `${resume.livesCrees.length} créé(s), ${resume.livesAdoptes.length} adopté(s), ` +
-          `${resume.livesTermines.length} terminé(s), ${resume.replaysCreees.length} replay(s)`,
+          `${resume.livesTermines.length} terminé(s), ${resume.replaysCreees.length} replay(s), ` +
+          `${resume.erreurs.length} erreur(s)`,
       );
     }
   } catch (e) {

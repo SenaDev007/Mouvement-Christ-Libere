@@ -64,7 +64,11 @@
   "crons": [
     {
       "path": "/api/cron/detect-live-youtube",
-      "schedule": "* * * * *"
+      "schedule": "*/4 21-23 * * 3"
+    },
+    {
+      "path": "/api/cron/detect-live-youtube",
+      "schedule": "*/4 0-3 * * 4"
     },
     {
       "path": "/api/cron/fetes-notifications",

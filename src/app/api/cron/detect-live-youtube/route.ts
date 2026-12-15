@@ -3,7 +3,7 @@ import { autoriserCron } from "@/lib/cron-auth";
 import { lancerDetectionPasse } from "@/lib/live-youtube-detection";
 
 /**
- * GET /api/cron/detect-live-youtube — ⭐ V4.59 DÉTECTION DES LIVES YOUTUBE.
+ * GET /api/cron/detect-live-youtube — ⭐ V4.59/V4.60 DÉTECTION DES LIVES YOUTUBE.
  *
  * Demande du pasteur : « même si on ne programme pas le live depuis le
  * back-office et que le live est lancé du côté de YouTube — vu que la clé
@@ -18,11 +18,14 @@ import { lancerDetectionPasse } from "@/lib/live-youtube-detection";
  * broadcasts EN DIRECT, création/adoption des LiveStream, push mobile FCM
  * + push web VAPID, fin de direct + capture du replay en Vidéo (Replay)).
  *
- * Planification : vercel.json → toutes les minutes (* * * * *). La passe
- * est aussi déclenchée OPPORTUNISTEMENT par les routes publiques
- * /api/live/upcoming, /active et /next (throttle 60 s en base) — elle
- * fonctionne donc même si le plan Vercel n'exécute pas les crons à la
- * minute, tant qu'un visiteur (web ou app) est présent.
+ * ⭐ V4.60 — PLANIFICATION : vercel.json → toutes les 4 minutes UNIQUEMENT
+ * du mercredi 21h00 GMT au jeudi 04h00 GMT (fenêtre du direct du mercredi
+ * 22h GMT). Le déclenchement opportuniste des routes publiques et le cron
+ * toutes les minutes ont été SUPPRIMÉS : ils gardaient la base Neon et le
+ * backend éveillés 24 h/24. Défense en profondeur : un verrou horaire DUR
+ * dans live-youtube-detection.ts retourne {horsFenetre: true} SANS aucun
+ * accès base ni YouTube dès que l'horloge sort de la fenêtre — même si un
+ * planificateur externe ou un appel manuel touche la route un autre jour.
  *
  * Sécurité : autoriserCron (Bearer Vercel Cron ou X-Cron-Secret) — même
  * garde que les autres crons.
@@ -37,6 +40,16 @@ export async function GET(req: NextRequest) {
   }
 
   const resume = await lancerDetectionPasse("cron");
+
+  // Hors fenêtre du mercredi : réponse immédiate, AUCUN coût (base dort).
+  if (resume.horsFenetre) {
+    return NextResponse.json({
+      ok: true,
+      horsFenetre: true,
+      detail: "Veille live active uniquement le mercredi 21h00 → jeudi 04h00 GMT (direct 22h GMT).",
+      date: new Date().toISOString(),
+    });
+  }
 
   return NextResponse.json({
     ok: true,
