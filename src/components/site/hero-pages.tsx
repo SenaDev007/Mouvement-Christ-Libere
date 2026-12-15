@@ -42,6 +42,8 @@ import {
   Camera,
   Pause,
   Play,
+  AlertTriangle,
+  Star,
 } from "lucide-react";
 import {
   CONTACTS_DON_DEFAUTS,
@@ -170,6 +172,32 @@ export function SlidePublications({
               </span>
             )}
           </motion.div>
+
+          {/* ⭐ V4.58 — URGENT / À LA UNE jouent leur rôle : pilules pleine
+              couleur sous le badge de type, visibles dès l'entrée de la
+              slide (l'ordre de défilement est déjà professionnel côté
+              serveur — trierPublications). */}
+          {(publication.category === "urgence" || publication.isFeatured) && (
+            <motion.div
+              initial={{ opacity: 0, scale: 0.9 }}
+              animate={{ opacity: 1, scale: 1 }}
+              transition={{ duration: 0.4, delay: 0.15, ease: "easeOut" }}
+              className="flex items-center gap-2 mb-4"
+            >
+              {publication.category === "urgence" && (
+                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#B3452E] text-white font-sans font-black text-[11px] uppercase tracking-wider shadow-lg">
+                  <AlertTriangle className="w-3.5 h-3.5" />
+                  Urgent
+                </span>
+              )}
+              {publication.isFeatured && (
+                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-accent-yellow text-primary-deep font-sans font-black text-[11px] uppercase tracking-wider shadow-lg">
+                  <Star className="w-3.5 h-3.5" fill="currentColor" />
+                  À la une
+                </span>
+              )}
+            </motion.div>
+          )}
 
           {/* Vidéo (annonce vidéo uploadée du back-office) OU titre plein —
               ⭐ V4.63 : vidéo COMPACTE (max-w-xl + plafond de hauteur) :

@@ -1,7 +1,7 @@
 "use client";
 
 import { fetchUpcomingLives, type UpcomingLiveItem } from "@/lib/live-upcoming";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { ChevronRight, Clock, Radio } from "lucide-react";
 import Link from "next/link";
 
@@ -18,6 +18,39 @@ export function LiveAnnouncementBar() {
   const [currentIndex, setCurrentIndex] = useState(0);
   const [mounted, setMounted] = useState(false);
   const [isHovered, setIsHovered] = useState(false);
+
+  /* ⭐ V4.58 — VITESSE DE DÉFILEMENT RÉDUITE (retour pasteur : « la vitesse
+     est trop élevée, ça joue sur les yeux, on n'arrive pas à bien lire »).
+     La durée est calculée sur la LARGEUR RÉELLE MESURÉE du conteneur et du
+     texte (refs + offsetWidth) pour une vitesse CONSTANTE et calme
+     (~35 px/s) quel que soit le message : un texte long défile plus
+     longtemps, un texte court moins — toujours lisible. La piste CSS
+     `liveMarquee` lit les bornes `--marquee-from` (largeur du conteneur :
+     le texte entre ENTIÈREMENT par la droite) et `--marquee-to` (largeur du
+     texte : il sort ENTIÈREMENT à gauche) — aucun temps mort, aucun saut
+     de boucle même pour les messages plus longs que la barre. */
+  const refPiste = useRef<HTMLDivElement>(null);
+  const refTexte = useRef<HTMLSpanElement>(null);
+  const [piste, setPiste] = useState({ depuis: 480, vers: 320 });
+  const [dureeSecondes, setDureeSecondes] = useState(45);
+
+  useEffect(() => {
+    if (!mounted) return;
+    // Re-mesure quand le texte affiché change (rotation des lives, état
+    // en cours/programmé) et à chaque redimensionnement de la fenêtre.
+    const mesurer = () => {
+      const conteneur = refPiste.current?.offsetWidth ?? 0;
+      const texte = refTexte.current?.offsetWidth ?? 0;
+      if (conteneur <= 0 || texte <= 0) return;
+      const distance = conteneur + texte;
+      setPiste({ depuis: conteneur, vers: texte });
+      const duree = Math.min(120, Math.max(18, Math.round(distance / 35)));
+      setDureeSecondes((avant) => (avant === duree ? avant : duree));
+    };
+    mesurer();
+    window.addEventListener("resize", mesurer);
+    return () => window.removeEventListener("resize", mesurer);
+  }, [mounted, currentIndex, lives]);
 
   useEffect(() => {
     setMounted(true);
@@ -98,13 +131,21 @@ export function LiveAnnouncementBar() {
         {/* Séparateur */}
         <span className="hidden sm:inline" style={{ color: isLive ? "rgba(255,255,255,0.3)" : "rgba(30,15,43,0.2)" }}>|</span>
 
-        {/* Zone de texte défilant */}
-        <div className="flex-1 overflow-hidden min-w-0">
+        {/* Zone de texte défilant — ⭐ V4.58 : piste mesurée en pixels,
+            vitesse constante et calme (~35 px/s) quel que soit le message. */}
+        <div ref={refPiste} className="flex-1 overflow-hidden min-w-0">
           <div
-            className="live-marquee-inner whitespace-nowrap"
-            style={{ animation: "liveMarquee 15s linear infinite" }}
+            className="live-marquee-inner w-max whitespace-nowrap will-change-transform"
+            style={
+              {
+                animation: `liveMarquee ${dureeSecondes}s linear infinite`,
+                "--marquee-from": `${piste.depuis}px`,
+                "--marquee-to": `-${piste.vers}px`,
+              } as React.CSSProperties
+            }
           >
             <span
+              ref={refTexte}
               className="text-sm font-semibold"
               style={{ color: isLive ? "#ffffff" : "#1E0F2B" }}
             >

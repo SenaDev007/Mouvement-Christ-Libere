@@ -551,10 +551,16 @@
   50% { opacity: 0.7; }
 }
 
-/* Marquee texte défilant barre live */
+/* Marquee texte défilant barre live — ⭐ V4.58 : les bornes sont des
+   variables CSS posées par le composant (largeur mesurée du conteneur =
+   --marquee-from : le texte entre entièrement par la droite ; largeur
+   mesurée du texte = --marquee-to : il sort entièrement à gauche).
+   Vitesse constante et calme (~35 px/s), aucun temps mort, aucun saut de
+   boucle même pour un message plus long que la barre. Repli 100 %/-100 %
+   (largeur de l'élément) tant que la mesure JS n'a pas tourné. */
 @keyframes liveMarquee {
-  0% { transform: translateX(100%); }
-  100% { transform: translateX(-100%); }
+  0% { transform: translateX(var(--marquee-from, 100%)); }
+  100% { transform: translateX(var(--marquee-to, -100%)); }
 }
 .live-marquee-inner:hover {
   animation-play-state: paused;

@@ -80,7 +80,57 @@ export interface AnnoncePublique {
   createdAt: Date;
 }
 
-/** Liste les annonces PUBLIÉES (page publique) — urgence en tête. */
+/**
+ * ⭐ V4.58 — TRI PROFESSIONNEL DES PUBLICATIONS (directive du pasteur :
+ * « lorsqu'on fait une annonce, la dernière annonce ou la dernière
+ * actualité doit être vue en premier ; à la une et urgent doivent JOUER
+ * leur rôle ») :
+ *   · 1re zone — MISE EN AVANT TEMPORAIRE (48 h) : les URGENTES
+ *     (catégorie « urgence ») puis les À LA UNE (isFeatured) publiées
+ *     depuis moins de 48 h, date décroissante dans chaque groupe ;
+ *   · 2de zone — TOUT LE RESTE, date décroissante : la dernière
+ *     publication est TOUJOURS la première vue.
+ * Après 48 h, une mise en avant retombe dans le fil chronologique :
+ * aucune vieille « une » ne masque plus une publication fraîche
+ * (avant, la page publique triait par catégorie alphabétique — les
+ * urgences finissaient DERNIÈRES et « à la une » n'avait AUCUN effet
+ * sur l'ordre). Partagé page /annonces + Hero de la landing + /api.
+ */
+export const DELAI_MISE_AVANT_MS = 48 * 60 * 60 * 1000;
+
+export function trierPublications<
+  T extends {
+    category: string;
+    isFeatured: boolean;
+    publishedAt: Date | null;
+    createdAt: Date;
+  }
+>(items: T[]): T[] {
+  const datePublication = (p: T) =>
+    p.publishedAt ? new Date(p.publishedAt) : new Date(p.createdAt);
+  const maintenant = Date.now();
+  const rang = (p: T): number => {
+    const date = datePublication(p).getTime();
+    if (date < maintenant - DELAI_MISE_AVANT_MS || date > maintenant) return 3;
+    if (p.category === "urgence") return 0;
+    if (p.isFeatured) return 1;
+    return 2;
+  };
+  return [...items].sort((a, b) => {
+    const ra = rang(a);
+    const rb = rang(b);
+    if (ra !== rb) return ra - rb;
+    return datePublication(b).getTime() - datePublication(a).getTime();
+  });
+}
+
+/**
+ * Liste les annonces PUBLIÉES (page publique).
+ * ⭐ V4.58 — ordre professionnel : urgences & à la une récentes (48 h) en
+ * tête, puis date décroissante (la dernière publication vue en premier).
+ * La réorganisation se fait en JS sur la fenêtre `limit + offset` la plus
+ * récente (tri SQL publishedAt desc) : la pagination reste exacte.
+ */
 export async function listerAnnoncesPubliees(
   limit: number,
   offset: number,
@@ -94,15 +144,12 @@ export async function listerAnnoncesPubliees(
   // ⭐ V4.53 — onglets publics : « annonce » | « actualite » (absent = tout).
   if (type === "annonce" || type === "actualite") where.type = type;
 
-  const [items, total] = await Promise.all([
+  const [brutes, total] = await Promise.all([
     db.ministryAnnouncement.findMany({
       where,
-      orderBy: [
-        { category: "asc" }, // "urgence" < "generale" < "evenement" < "live" (alpha)
-        { publishedAt: "desc" },
-      ],
-      take: limit,
-      skip: offset,
+      orderBy: [{ publishedAt: "desc" }, { createdAt: "desc" }],
+      take: limit + offset,
+      skip: 0,
       select: {
         id: true,
         title: true,
@@ -121,24 +168,27 @@ export async function listerAnnoncesPubliees(
     db.ministryAnnouncement.count({ where }),
   ]);
 
-  return { items, total };
+  const triees = trierPublications(brutes);
+  return { items: triees.slice(offset, offset + limit), total };
 }
 
 /**
  * ⭐ V4.53 — Publications pour le DÉFILEMENT du Hero de la landing
  * (3 pages automatiques : Hero actuel → Annonces → Actualités).
  *
- * Renvoie les publications PUBLIÉES de chaque type, les mises en avant
- * (isFeatured) en tête : le Hero fait défiler chaque publication comme
- * une page — dès qu'un média est publié depuis le back-office, il
- * apparaît ici (force-dynamic, aucune cache).
+ * Renvoie les publications PUBLIÉES de chaque type. ⭐ V4.58 — ordre
+ * professionnel (trierPublications) : urgences & à la une récentes (48 h)
+ * en tête, puis date décroissante — la dernière publication publiée défile
+ * LA PREMIÈRE dans le Hero, comme une rédaction met sa dernière dépêche
+ * en tête. Dès qu'un média est publié depuis le back-office, il apparaît
+ * ici (force-dynamic, aucune cache).
  */
 export async function listerPublicationsHero(
   parType = 8
 ): Promise<{ annonces: AnnoncePublique[]; actualites: AnnoncePublique[] }> {
   const base = {
     where: { isPublished: true },
-    orderBy: [{ isFeatured: "desc" as const }, { publishedAt: "desc" as const }],
+    orderBy: [{ publishedAt: "desc" as const }, { createdAt: "desc" as const }],
     take: Math.max(1, parType),
     select: {
       id: true,
@@ -155,9 +205,12 @@ export async function listerPublicationsHero(
       createdAt: true,
     },
   };
-  const [annonces, actualites] = await Promise.all([
+  const [annoncesBrutes, actualitesBrutes] = await Promise.all([
     db.ministryAnnouncement.findMany({ ...base, where: { ...base.where, type: "annonce" } }),
     db.ministryAnnouncement.findMany({ ...base, where: { ...base.where, type: "actualite" } }),
   ]);
-  return { annonces, actualites };
+  return {
+    annonces: trierPublications(annoncesBrutes),
+    actualites: trierPublications(actualitesBrutes),
+  };
 }

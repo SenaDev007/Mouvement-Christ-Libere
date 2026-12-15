@@ -209,10 +209,23 @@ export default async function AnnoncesPage({
                     ];
                   const Icone = ICONE_CATEGORIES[a.category] || Megaphone;
                   const estActualite = a.type === "actualite";
+                  /* ⭐ V4.58 — À LA UNE / URGENT JOUENT LEUR RÔLE (directive
+                     du pasteur : « plus professionnel ») : une urgence porte
+                     un liseré rouge + un badge plein rouge ; une mise en
+                     avant porte un liseré or. L'ORDRE est déjà professionnel
+                     (voir trierPublications) — ici le rôle est aussi
+                     VISIBLE d'un coup d'œil. */
+                  const estUrgente = a.category === "urgence";
                   return (
                     <article
                       key={a.id}
-                      className="bg-white rounded-2xl border border-[#8A8378]/15 overflow-hidden"
+                      className={`bg-white rounded-2xl border overflow-hidden ${
+                        estUrgente
+                          ? "border-[#B3452E]/50 ring-1 ring-[#B3452E]/25 shadow-[0_2px_18px_-8px_rgba(179,69,46,0.45)]"
+                          : a.isFeatured
+                            ? "border-[#C9A227]/55 ring-1 ring-[#C9A227]/25 shadow-[0_2px_18px_-8px_rgba(201,162,39,0.45)]"
+                            : "border-[#8A8378]/15"
+                      }`}
                     >
                       {/* ⭐ V4.53 — couverture en tête de carte si présente */}
                       {a.imageUrl && (
@@ -241,12 +254,23 @@ export default async function AnnoncesPage({
                             {estActualite ? "Actualité" : "Annonce"}
                           </span>
                           <span
-                            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-bold border"
-                            style={{
-                              backgroundColor: `${categorieInfo?.couleur ?? "#C9A227"}15`,
-                              color: categorieInfo?.couleur ?? "#A3821C",
-                              borderColor: `${categorieInfo?.couleur ?? "#C9A227"}30`,
-                            }}
+                            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-bold border ${
+                              estUrgente
+                                ? /* ⭐ V4.58 — urgence : badge PLEIN rouge, impossible à rater */
+                                  "bg-[#B3452E] text-white border-[#B3452E]"
+                                : "bg-[#8A8378]/10 text-[#6B6459] border-[#8A8378]/30"
+                            }`}
+                            style={
+                              estUrgente
+                                ? undefined
+                                : categorieInfo
+                                  ? {
+                                      backgroundColor: `${categorieInfo.couleur}15`,
+                                      color: categorieInfo.couleur,
+                                      borderColor: `${categorieInfo.couleur}30`,
+                                    }
+                                  : undefined
+                            }
                           >
                             <Icone className="w-3 h-3" />
                             {categorieInfo?.libelle ?? a.category}
