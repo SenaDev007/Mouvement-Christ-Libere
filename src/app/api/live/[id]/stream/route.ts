@@ -35,13 +35,37 @@ export async function GET(
     const { id } = await params;
     const live = await db.liveStream.findUnique({
       where: { id },
-      select: { id: true, status: true, livekitRoomName: true },
+      select: {
+        id: true,
+        status: true,
+        livekitRoomName: true,
+        youtubeUrl: true,
+        isPaused: true,
+      },
     });
     if (!live) {
       return NextResponse.json({ error: "Live introuvable" }, { status: 404 });
     }
     if (live.status !== "LIVE") {
       return NextResponse.json({ mode: "off", reason: "Le live n'est pas en cours" });
+    }
+    // ⭐ V4.59 — MODE YOUTUBE D'ABORD : un live diffusé sur YouTube
+    // (programmé au back-office avec multistream, OU lancé directement
+    // depuis YouTube Studio — aucun LiveStream LiveKit dans ce cas) est
+    // regardé via l'intégration YouTube DANS le site / DANS l'app mobile
+    // (demande du pasteur : « la personne peut suivre le live sans aller
+    // forcément sur YouTube »). Le viewer web bascule déjà tout seul sur
+    // l'iframe dès que youtubeUrl est connu ; ce mode donne la même
+    // capacité au viewer mobile (lecteur YouTube intégré, WebView).
+    // isPaused est transmis pour que le client gèle la lecture comme le
+    // mode HLS.
+    if (live.youtubeUrl) {
+      return NextResponse.json({
+        mode: "youtube",
+        provider: "youtube",
+        youtubeUrl: live.youtubeUrl,
+        isPaused: live.isPaused,
+      });
     }
     if (!live.livekitRoomName) {
       return NextResponse.json({ mode: "off", reason: "Aucune room de diffusion" });

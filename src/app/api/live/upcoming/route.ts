@@ -1,5 +1,11 @@
 import { NextResponse } from "next/server";
+import { after } from "next/server";
 import { db } from "@/lib/db";
+// ⭐ V4.59 — détection OPPORTUNISTE des lives lancés depuis YouTube :
+// chaque consultation réelle de cette route (pollée 30 s / 60 s par les
+// bandeaux du site) peut lancer une passe si la dernière date de plus de
+// 60 s — la détection marche même sans cron à la minute.
+import { lancerDetectionOpportuniste } from "@/lib/live-youtube-detection";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -21,6 +27,13 @@ export const dynamic = "force-dynamic";
  */
 export async function GET() {
   try {
+    // ⭐ V4.59 — passe de détection YouTube EN TÂCHE DE FOND (après la
+    // réponse) ; attendue DANS le after() : l'instance serverless peut
+    // être gelée dès la fin du after(), une promesse non attendue serait
+    // tuée à mi-course.
+    after(async () => {
+      await lancerDetectionOpportuniste().catch(() => {});
+    });
     const lives = await db.liveStream.findMany({
       where: { status: { in: ["SCHEDULED", "LIVE"] } },
       orderBy: { scheduledAt: "asc" },

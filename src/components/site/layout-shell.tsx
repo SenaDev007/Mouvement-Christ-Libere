@@ -5,6 +5,11 @@ import { ContextualNav } from "@/components/ui/navigation-menu-4";
 import { ConditionalFooter } from "@/components/site/conditional-footer";
 import { LiveAnnouncementBar } from "@/components/site/live-announcement-bar";
 import { UpcomingLiveFloat } from "@/components/live/upcoming-live-float";
+// ⭐ V4.59 — PUSH WEB RESTAURÉ (service worker minimal /sw-push.js) :
+// auto-abonnement silencieux des utilisateurs connectés — les
+// notifications de live (programmés OU lancés depuis YouTube) arrivent
+// même onglet fermé. Une tentative par navigateur, jamais après un refus.
+import { usePushSubscription } from "@/hooks/use-push-subscription";
 
 // Routes où navbar, footer et barre live sont masqués (pages d'auth)
 // ⭐ V3.66 — Espaces secrétariat & trésorerie : MASQUÉS intégralement (ils
@@ -35,6 +40,8 @@ const NO_LIVE_BAR_ROUTES = ["/admin", "/yeshua-connect", "/live/", "/secretariat
 
 export function LayoutShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
+  // ⭐ V4.59 — auto-abonnement push web (une seule demande, si connecté).
+  usePushSubscription();
   const isHiddenRoute =
     isAppRoute(pathname) ||
     HIDDEN_ROUTES.some((route) => pathname?.startsWith(route));

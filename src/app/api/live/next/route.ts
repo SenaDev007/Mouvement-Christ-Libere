@@ -1,15 +1,27 @@
 /** GET /api/live/next — Prochain direct programmé */
 import { NextResponse } from "next/server";
+import { after } from "next/server";
 import { db } from "@/lib/db";
 // ⭐ V3.46 — colonne LiveStream.category (rubriques) : le findFirst la
 // sélectionne → garde avant lecture (auto-création idempotente).
 import { ensureLiveCategoryColumn } from "@/lib/ensure-schema";
+// ⭐ V4.59 — détection OPPORTUNISTE des lives lancés depuis YouTube : cette
+// route est pollée toutes les 3 s par le viewer de l'app mobile → chaque
+// consultation réelle peut lancer une passe (throttle 60 s en base).
+import { lancerDetectionOpportuniste } from "@/lib/live-youtube-detection";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 export async function GET() {
   try {
+    // ⭐ V4.59 — passe de détection YouTube EN TÂCHE DE FOND (après la
+    // réponse) ; attendue DANS le after() : l'instance serverless peut
+    // être gelée dès la fin du after(), une promesse non attendue serait
+    // tuée à mi-course.
+    after(async () => {
+      await lancerDetectionOpportuniste().catch(() => {});
+    });
     await ensureLiveCategoryColumn().catch(() => {});
     // ⭐ V3.26 — PRIORITÉ AU DIRECT EN COURS : avant, un simple findFirst
     // orderBy scheduledAt ASC sur {SCHEDULED, LIVE} — si un AUTRE live

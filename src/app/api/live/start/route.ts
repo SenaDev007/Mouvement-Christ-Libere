@@ -6,6 +6,8 @@ import { ensureLiveYoutubeIngestColumn } from "@/lib/ensure-schema";
 // ⭐ V4.72 — push « le live est en cours » à tous les fidèles qui suivent
 // les lives (FCM — l'app mobile ouvre la page du live au tap).
 import { annoncerLiveEnCours } from "@/lib/live-announcement-relay";
+// ⭐ V4.59 — push web (VAPID) « live en cours » — parité avec le mobile.
+import { notifierUtilisateursWebLive } from "@/lib/web-push-live";
 
 /**
  * POST /api/live/start
@@ -112,6 +114,9 @@ export async function POST(req: NextRequest) {
     // Tous les fidèles abonnés aux lives (User.notifLive) reçoivent la
     // notification FCM dès le démarrage du direct ; sur l'app mobile, le
     // tap ouvre directement la page du live. Best-effort (after la réponse).
+    // ⭐ V4.59 — PUSH WEB AUSSI : les utilisateurs abonnés sur le site
+    // (VAPID) reçoivent la même notification — même comportement que les
+    // lives YouTube détectés automatiquement.
     after(async () => {
       try {
         await annoncerLiveEnCours({
@@ -122,6 +127,19 @@ export async function POST(req: NextRequest) {
       } catch (e) {
         console.warn(
           "[live/start] Push « en cours » échec (non bloquant) :",
+          e instanceof Error ? e.message : e,
+        );
+      }
+      try {
+        await notifierUtilisateursWebLive({
+          title: "🔴 Un live est en cours",
+          body: `${live.servant?.shortName ?? "Serviteur de Dieu"} — ${live.title} — touchez pour rejoindre`,
+          url: `/live/${liveId}`,
+          tag: "live_en_cours",
+        });
+      } catch (e) {
+        console.warn(
+          "[live/start] Push web échec (non bloquant) :",
           e instanceof Error ? e.message : e,
         );
       }

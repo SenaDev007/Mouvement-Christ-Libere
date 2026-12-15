@@ -33,6 +33,9 @@ import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { usePathname, useRouter } from "next/navigation";
+// ⭐ V4.59 — PUSH WEB RESTAURÉ (service worker minimal /sw-push.js) :
+// auto-abonnement silencieux — notifications de live même app fermée.
+import { usePushSubscription } from "@/hooks/use-push-subscription";
 import { useSession, signOut } from "next-auth/react";
 import { cn } from "@/lib/utils";
 import { api } from "@/lib/api-client";
@@ -118,6 +121,9 @@ const MENU_GROUPS: { label: string; items: DrawerItem[] }[] = [
 ];
 
 export function AppShell({ children }: { children: React.ReactNode }) {
+  // ⭐ V4.59 — push web (restauré) : auto-abonnement des utilisateurs
+  // connectés de l'app web — notifications de live même onglet fermé.
+  usePushSubscription();
   const pathname = usePathname();
   const router = useRouter();
   const { data: session, status } = useSession();

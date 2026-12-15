@@ -1,0 +1,21 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "skipLibCheck": true,
+    "incremental": false
+  },
+  "include": [
+    "src/lib/live-youtube-detection.ts",
+    "src/lib/web-push-live.ts",
+    "src/app/api/cron/detect-live-youtube/route.ts",
+    "src/app/api/live/[id]/stream/route.ts",
+    "src/app/api/live/upcoming/route.ts",
+    "src/app/api/live/active/route.ts",
+    "src/app/api/live/next/route.ts",
+    "src/hooks/use-push-subscription.ts",
+    "src/components/site/layout-shell.tsx",
+    "src/components/app/app-shell.tsx",
+    "src/app/api/live/start/route.ts"
+  ]
+}

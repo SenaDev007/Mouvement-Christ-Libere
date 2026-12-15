@@ -5,21 +5,32 @@ import { useSession } from "next-auth/react";
 import { api } from "@/lib/api-client";
 
 /**
- * usePushSubscription — Hook pour gérer l'abonnement aux notifications push.
+ * usePushSubscription — Hook pour gérer l'abonnement aux notifications push WEB.
+ *
+ * ⭐ V4.59 — RESTAURATION DU PUSH WEB. Le service worker était supprimé en
+ * V4.55 avec la PWA ; la demande du pasteur (« des push notifications au
+ * niveau du web pour que les utilisateurs sachent qu'il y a un live en
+ * cours ») le réintroduit sous forme MINIMALISTE : /sw-push.js ne gère que
+ * push + notificationclick — aucun cache, aucune interception réseau.
  *
  * - Récupère la clé publique VAPID depuis /api/push/vapid
- * - Enregistre le service worker /sw-app.js ⭐ V4.10 (qui remplace
- *   sw-push.js : il reprend ses handlers push ET ajoute le mode hors
- *   ligne — un seul service worker à la fois sur le scope /)
- * - Subscribe l'utilisateur via PushManager
- * - Envoie la subscription au backend via /api/push/subscribe
- * - Fournit des méthodes subscribe() / unsubscribe()
+ * - Enregistre le service worker /sw-push.js (push uniquement)
+ * - Subscribe l'utilisateur via PushManager (permission demandée
+ *   automatiquement pour un utilisateur CONNECTÉ, une seule fois —
+ *   après un refus, plus jamais de relance)
+ * - Envoie la subscription au backend via /api/push/subscribe (rôles :
+ *   les préférences notifLive / NDJ sont respectées au moment de l'envoi)
  *
- * Usage:
- *   const { isSubscribed, subscribe, unsubscribe } = usePushSubscription();
+ * Usage :
+ *   usePushSubscription();          // auto-abonnement silencieux (montage site)
+ *   const { subscribe } = usePushSubscription({ auto: false });
  */
 
-export function usePushSubscription() {
+/** Mémoire locale : ne plus jamais relancer après un refus utilisateur. */
+const CLE_REFUS = "push_web_refuse";
+
+export function usePushSubscription(options?: { auto?: boolean }) {
+  const auto = options?.auto !== false; // auto par défaut
   const { data: session } = useSession();
   const [isSubscribed, setIsSubscribed] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -27,11 +38,11 @@ export function usePushSubscription() {
 
   const checkSubscription = useCallback(async () => {
     if (!session?.user?.id || typeof window === "undefined") return;
+    if (!("serviceWorker" in navigator) || !("PushManager" in window)) return;
 
     try {
-      const reg = await navigator.serviceWorker.getRegistration("/sw-app.js");
+      const reg = await navigator.serviceWorker.getRegistration("/sw-push.js");
       if (!reg) return;
-
       const sub = await reg.pushManager.getSubscription();
       setIsSubscribed(!!sub);
     } catch {
@@ -39,43 +50,60 @@ export function usePushSubscription() {
     }
   }, [session]);
 
-  useEffect(() => {
-    checkSubscription();
-  }, [checkSubscription]);
-
   const subscribe = useCallback(async () => {
-    if (!session?.user?.id) return;
+    if (!session?.user?.id || typeof window === "undefined") return false;
+    if (!("serviceWorker" in navigator) || !("PushManager" in window)) return false;
     setLoading(true);
     setError(null);
 
     try {
-      // 1. Fetch VAPID public key
+      // 1. Clé VAPID publique (si absente → push web non configuré : silence).
       const vapidRes = await fetch(api.url("/api/push/vapid"));
-      const { publicKey } = await vapidRes.json();
-      if (!publicKey) throw new Error("Clé VAPID non disponible");
+      const vapidData = await vapidRes.json();
+      if (!vapidData?.publicKey || !vapidData?.configured) {
+        throw new Error("Notifications web non configurées");
+      }
 
-      // 2. Register service worker (⭐ V4.10 : sw-app.js — push + hors ligne)
-      const reg = await navigator.serviceWorker.register("/sw-app.js", {
+      // 2. Service worker minimal push (aucun cache réseau).
+      const reg = await navigator.serviceWorker.register("/sw-push.js", {
         scope: "/",
       });
+      await navigator.serviceWorker.ready;
 
-      // 3. Subscribe via PushManager
+      // 3. Permission (demande navigateur — ignorée si déjà accordée).
+      const permission = await Notification.requestPermission();
+      if (permission !== "granted") {
+        // Refus → ne plus jamais relancer spontanément.
+        try {
+          localStorage.setItem(CLE_REFUS, "1");
+        } catch {}
+        throw new Error("Permission refusée");
+      }
+
+      // 4. Abonnement PushManager.
+      // (cast BufferSource : le helper retourne Uint8Array — libellé DOM
+      //  TS 5.7 exige ArrayBufferView<ArrayBuffer> strict)
       const sub = await reg.pushManager.subscribe({
         userVisibleOnly: true,
-        applicationServerKey: urlBase64ToUint8Array(publicKey),
+        applicationServerKey: urlBase64ToUint8Array(
+          vapidData.publicKey,
+        ) as unknown as BufferSource,
       });
 
-      // 4. Send subscription to backend
+      // 5. Enregistrement backend (route NextAuth — utilisateur connecté).
       const res = await fetch(api.url("/api/push/subscribe"), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ subscription: sub }),
       });
-
       if (!res.ok) throw new Error("Échec de l'enregistrement");
+
       setIsSubscribed(true);
-    } catch (e: any) {
-      setError(e.message || "Erreur lors de l'abonnement");
+      return true;
+    } catch (e: unknown) {
+      const message = e instanceof Error ? e.message : "Erreur lors de l'abonnement";
+      setError(message);
+      return false;
     } finally {
       setLoading(false);
     }
@@ -84,19 +112,75 @@ export function usePushSubscription() {
   const unsubscribe = useCallback(async () => {
     setLoading(true);
     try {
-      const reg = await navigator.serviceWorker.getRegistration("/sw-app.js");
+      const reg = await navigator.serviceWorker.getRegistration("/sw-push.js");
       if (reg) {
         const sub = await reg.pushManager.getSubscription();
         if (sub) await sub.unsubscribe();
       }
       await fetch(api.url("/api/push/subscribe"), { method: "DELETE" });
       setIsSubscribed(false);
-    } catch (e: any) {
-      setError(e.message);
+    } catch (e: unknown) {
+      setError(e instanceof Error ? e.message : "Erreur");
     } finally {
       setLoading(false);
     }
   }, []);
+
+  // ── AUTO-ABONNEMENT (une seule tentative par navigateur) ────────────────
+  // Utilisateur connecté + permission « default » ou « granted » sans
+  // subscription → tenter. Refus passé (localStorage) → jamais relancer.
+  useEffect(() => {
+    if (!auto) return;
+    if (!session?.user?.id || typeof window === "undefined") return;
+    if (!("serviceWorker" in navigator) || !("PushManager" in window)) return;
+    if (typeof Notification === "undefined") return;
+
+    let annule = false;
+    (async () => {
+      try {
+        if (localStorage.getItem(CLE_REFUS) === "1") return;
+        const permission = Notification.permission;
+        if (permission === "denied") {
+          try {
+            localStorage.setItem(CLE_REFUS, "1");
+          } catch {}
+          return;
+        }
+        const reg = await navigator.serviceWorker.getRegistration("/sw-push.js");
+        const existante = reg ? await reg.pushManager.getSubscription() : null;
+        if (existante) {
+          setIsSubscribed(true);
+          return;
+        }
+        if (permission === "granted") {
+          // Permission déjà accordée (ex. ancien sw-app.js) → re-souscrire
+          // silencieusement, SANS nouvelle demande.
+          if (annule) return;
+          await subscribe();
+        }
+        // permission === "default" : UNE demande. Si l'utilisateur ignore
+        // la boîte (la ferme sans répondre), le navigateur la réaffichera
+        // au prochain chargement — comportement navigateur standard.
+        if (permission === "default" && !annule) {
+          // Petit délai : ne pas gêner la navigation à l'arrivée.
+          setTimeout(() => {
+            if (!annule) void subscribe();
+          }, 6000);
+        }
+      } catch {
+        /* silencieux */
+      }
+    })();
+
+    return () => {
+      annule = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [session?.user?.id, auto]);
+
+  useEffect(() => {
+    checkSubscription();
+  }, [checkSubscription]);
 
   return { isSubscribed, loading, error, subscribe, unsubscribe };
 }

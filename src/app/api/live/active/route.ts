@@ -1,15 +1,27 @@
 /** GET /api/live/active — Direct en cours (status LIVE) */
 import { NextResponse } from "next/server";
+import { after } from "next/server";
 import { db } from "@/lib/db";
 // ⭐ V3.46 — colonne LiveStream.category (rubriques) : le findFirst la
 // sélectionne → garde avant lecture (auto-création idempotente).
 import { ensureLiveCategoryColumn } from "@/lib/ensure-schema";
+// ⭐ V4.59 — détection OPPORTUNISTE des lives lancés depuis YouTube : cette
+// route est pollée par le bandeau de l'app mobile ET du site → chaque
+// consultation réelle peut lancer une passe (throttle 60 s en base).
+import { lancerDetectionOpportuniste } from "@/lib/live-youtube-detection";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 export async function GET() {
   try {
+    // ⭐ V4.59 — passe de détection YouTube EN TÂCHE DE FOND (après la
+    // réponse) ; attendue DANS le after() : l'instance serverless peut
+    // être gelée dès la fin du after(), une promesse non attendue serait
+    // tuée à mi-course.
+    after(async () => {
+      await lancerDetectionOpportuniste().catch(() => {});
+    });
     await ensureLiveCategoryColumn().catch(() => {});
     const activeLive = await db.liveStream.findFirst({
       where: { status: "LIVE" },
