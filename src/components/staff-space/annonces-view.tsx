@@ -71,7 +71,11 @@ import { ANNONCE_CATEGORIES } from "@/lib/staff-space/constants";
 import { envoyerMediaFichier } from "@/lib/staff-space/upload-chunks-client";
 import { texteBrute } from "@/lib/staff-space/texte-riche";
 import { EditeurRiche } from "@/components/staff-space/editeur-riche";
-import { analyserLienVideo, estLienVideoPlateforme } from "@/lib/video-embed";
+import {
+  analyserLienVideo,
+  estLienVideoPlateforme,
+  estUrlFichierVideo,
+} from "@/lib/video-embed";
 import { TexteRichePublic } from "@/components/annonces/texte-riche";
 import { Pagination } from "@/components/staff-space/pagination";
 
@@ -266,11 +270,28 @@ function ChampMedia({
               className="w-full max-h-44 object-contain bg-white"
             />
           ) : analyserLienVideo(valeur) ? (
-            /* ⭐ V4.57 — LIEN YouTube / TikTok : aperçu en EMBED (un
-               <video src="https://youtube…" ne jouerait jamais). */
+            /* ⭐ V4.57 → V4.65 — LIEN YouTube / TikTok : aperçu en EMBED (un
+               <video src="https://youtube…" ne jouerait jamais). Les liens
+               TikTok COURTS (vm.tiktok.com, tiktok.com/t/…) n'ont pas d'ID
+               numérique → pas d'embed possible : carte d'information. */
             (() => {
               const lien = analyserLienVideo(valeur);
-              return lien ? (
+              if (!lien) return null;
+              if (!lien.embedUrl) {
+                return (
+                  <div className="w-full aspect-video bg-black flex flex-col items-center justify-center gap-1.5 text-center px-4">
+                    <Link2 className="w-6 h-6 text-[#DDBE55]" />
+                    <p className="text-[11px] font-bold text-white">
+                      Lien TikTok (format court)
+                    </p>
+                    <p className="text-[10px] text-white/60">
+                      La vidéo s&apos;ouvrira dans TikTok — pas d&apos;aperçu
+                      intégré possible pour ce format de lien
+                    </p>
+                  </div>
+                );
+              }
+              return (
                 <iframe
                   src={lien.genre === "youtube"
                     ? `https://www.youtube.com/embed/${lien.id}`
@@ -280,15 +301,28 @@ function ChampMedia({
                   allowFullScreen
                   title="Aperçu du lien vidéo"
                 />
-              ) : null;
+              );
             })()
-          ) : (
+          ) : estUrlFichierVideo(valeur) ? (
+            /* ⭐ V4.65 — FICHIER vidéo stocké (extension média) : lecteur
+               <video> comme avant. */
             <video
               src={valeur}
               controls
               preload="metadata"
               className="w-full max-h-44 bg-black"
             />
+          ) : (
+            /* ⭐ V4.65 — tout AUTRE lien enregistré (ni plateforme connue,
+               ni fichier média) : carte d&apos;information — plus jamais un
+               lecteur <video> cassé qui refuse de charger. */
+            <div className="w-full max-h-44 min-h-24 bg-[#1e0f2b] flex items-center justify-center px-4 py-6 text-center">
+              <p className="text-[10px] text-white/70 inline-flex items-center gap-1.5">
+                <Link2 className="w-3 h-3 text-[#DDBE55]" />
+                Lien vidéo enregistré — il s&apos;ouvrira dans un lecteur
+                externe sur le site et l&apos;application
+              </p>
+            </div>
           )}
           <button
             type="button"
@@ -368,7 +402,7 @@ function ChampMedia({
                       const lien = (e.currentTarget as HTMLInputElement).value.trim();
                       const analyse = analyserLienVideo(lien);
                       if (!analyse) {
-                        setErreurLien("Lien YouTube ou TikTok invalide — ex. https://www.youtube.com/watch?v=… ou https://www.tiktok.com/@user/video/123");
+                        setErreurLien("Lien YouTube ou TikTok invalide — ex. https://www.youtube.com/watch?v=…, https://youtu.be/… ou https://www.tiktok.com/@user/video/123 (les liens courts vm.tiktok.com/… et tiktok.com/t/… sont aussi acceptés)");
                         return;
                       }
                       onChange(analyse.lienCanonique);
@@ -382,7 +416,7 @@ function ChampMedia({
                   onClick={() => {
                     const analyse = analyserLienVideo(saisieLien.trim());
                     if (!analyse) {
-                      setErreurLien("Lien YouTube ou TikTok invalide — ex. https://www.youtube.com/watch?v=… ou https://www.tiktok.com/@user/video/123");
+                      setErreurLien("Lien YouTube ou TikTok invalide — ex. https://www.youtube.com/watch?v=…, https://youtu.be/… ou https://www.tiktok.com/@user/video/123 (les liens courts vm.tiktok.com/… et tiktok.com/t/… sont aussi acceptés)");
                       return;
                     }
                     setErreurLien("");

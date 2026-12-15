@@ -11,6 +11,7 @@ import {
   Newspaper,
   Video as VideoIcon,
   Star,
+  ExternalLink,
 } from "lucide-react";
 import { ensureStaffSpaces } from "@/lib/ensure-schema";
 import {
@@ -19,7 +20,10 @@ import {
 } from "@/lib/staff-space/annonces";
 import { ANNONCE_CATEGORIES } from "@/lib/staff-space/constants";
 import { TexteRichePublic } from "@/components/annonces/texte-riche";
-import { analyserLienVideo } from "@/lib/video-embed";
+import {
+  analyserLienVideo,
+  estUrlFichierVideo,
+} from "@/lib/video-embed";
 
 /**
  * ⭐ V3.67 — Page publique « Annonces du ministère ».
@@ -346,31 +350,101 @@ export default async function AnnoncesPage({
                                   Vidéo de cette publication
                                 </p>
                                 {(() => {
-                                  // ⭐ V4.57 — LIEN YouTube / TikTok : lecteur
-                                  // INTÉGRÉ qui s'auto-joue (comme un fichier),
-                                  // sinon lecteur <video> du fichier stocké.
+                                  // ⭐ V4.57 → V4.65 — LIEN YouTube / TikTok :
+                                  // lecteur INTÉGRÉ (s'auto-joue comme un
+                                  // fichier) ; lien TikTok COURT ou tout lien
+                                  // non jouable en iframe → carte « Ouvrir la
+                                  // vidéo » ; sinon lecteur <video> du fichier
+                                  // stocké. FINI le <video> cassé qui refusait
+                                  // de jouer sur les annonces à lien vidéo
+                                  // (« Cette vidéo n'a pas pu être chargée »).
                                   const lien = analyserLienVideo(a.videoUrl);
-                                  if (lien) {
+                                  if (lien && lien.embedUrl) {
                                     return (
-                                      <iframe
-                                        src={lien.genre === "youtube"
-                                          ? `https://www.youtube.com/embed/${lien.id}?rel=0`
-                                          : lien.embedUrl}
-                                        className="w-full aspect-video rounded-lg bg-black"
-                                        allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-                                        allowFullScreen
-                                        title={`Vidéo — ${a.title}`}
+                                      <>
+                                        <iframe
+                                          src={lien.genre === "youtube"
+                                            ? `https://www.youtube.com/embed/${lien.id}?rel=0`
+                                            : lien.embedUrl}
+                                          className="w-full aspect-video rounded-lg bg-black"
+                                          allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                                          allowFullScreen
+                                          title={`Vidéo — ${a.title}`}
+                                        />
+                                        {/* ⭐ V4.65 — repli élégant : si la
+                                            plateforme refuse l'embed (lecture
+                                            interdite…), un lien cliquable
+                                            sous le lecteur. */}
+                                        <a
+                                          href={lien.lienCanonique}
+                                          target="_blank"
+                                          rel="noopener noreferrer"
+                                          className="mt-2 inline-flex items-center gap-1 text-[10px] font-bold text-[#3F5039] hover:text-[#5B7052] hover:underline"
+                                        >
+                                          <ExternalLink className="w-3 h-3" />
+                                          {lien.genre === "youtube"
+                                            ? "Ouvrir la vidéo sur YouTube"
+                                            : "Ouvrir la vidéo sur TikTok"}
+                                        </a>
+                                      </>
+                                    );
+                                  }
+                                  if (lien) {
+                                    // ⭐ V4.65 — lien TikTok COURT
+                                    // (vm.tiktok.com, tiktok.com/t/…) : pas
+                                    // d'ID numérique dans l'URL → pas d'embed
+                                    // possible. Carte cliquable au lieu d'un
+                                    // lecteur cassé.
+                                    return (
+                                      <a
+                                        href={lien.lienCanonique}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        className="w-full aspect-video rounded-lg bg-black flex flex-col items-center justify-center gap-2 hover:bg-[#1E0F2B] transition-colors"
+                                      >
+                                        <VideoIcon className="w-8 h-8 text-[#DDBE55]" />
+                                        <span className="text-xs font-bold text-[#FAF6EF]">
+                                          Vidéo TikTok
+                                        </span>
+                                        <span className="inline-flex items-center gap-1 text-[10px] text-[#FAF6EF]/70">
+                                          Ouvrir la vidéo
+                                          <ExternalLink className="w-3 h-3" />
+                                        </span>
+                                      </a>
+                                    );
+                                  }
+                                  if (estUrlFichierVideo(a.videoUrl)) {
+                                    return (
+                                      <video
+                                        src={a.videoUrl}
+                                        controls
+                                        preload="metadata"
+                                        poster={a.imageUrl || undefined}
+                                        className="w-full max-h-[420px] rounded-lg bg-black object-contain"
                                       />
                                     );
                                   }
+                                  // ⭐ V4.65 — tout AUTRE lien (ni plateforme
+                                  // connue, ni fichier média) : carte « Ouvrir
+                                  // la vidéo » — plus jamais un lecteur
+                                  // <video> qui ne peut pas charger une page
+                                  // web.
                                   return (
-                                    <video
-                                      src={a.videoUrl}
-                                      controls
-                                      preload="metadata"
-                                      poster={a.imageUrl || undefined}
-                                      className="w-full max-h-[420px] rounded-lg bg-black object-contain"
-                                    />
+                                    <a
+                                      href={a.videoUrl}
+                                      target="_blank"
+                                      rel="noopener noreferrer"
+                                      className="w-full aspect-video rounded-lg bg-black flex flex-col items-center justify-center gap-2 hover:bg-[#1E0F2B] transition-colors"
+                                    >
+                                      <VideoIcon className="w-8 h-8 text-[#DDBE55]" />
+                                      <span className="text-xs font-bold text-[#FAF6EF]">
+                                        Vidéo de la publication
+                                      </span>
+                                      <span className="inline-flex items-center gap-1 text-[10px] text-[#FAF6EF]/70">
+                                        Ouvrir la vidéo
+                                        <ExternalLink className="w-3 h-3" />
+                                      </span>
+                                    </a>
                                   );
                                 })()}
                               </div>
