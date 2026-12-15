@@ -1350,7 +1350,12 @@ export function LiveViewerClient({ live }: LiveViewerClientProps) {
           {/* ═══ Colonne droite : Chat ═══ */}
           <div className="h-[calc(100vh-180px)] lg:h-auto lg:max-h-[calc(100vh-140px)]">
             {hasJoined ? (
-              <LiveChat liveId={live.id} isLive={isLive} />
+              // ⭐ V4.61 — nomSession : le nom DÉJÀ CONNU (compte connecté,
+              // ou prénom choisi à l'inscription) est passé au chat → le
+              // formulaire « Choisissez votre nom pour participer » ne
+              // s'affiche plus pour quelqu'un d'identifié. L'admin comme
+              // les membres rejoignent le chat sous leur vrai nom.
+              <LiveChat liveId={live.id} isLive={isLive} nomSession={viewerFirstName || null} />
             ) : (
               <div className="flex flex-col items-center justify-center h-full bg-white rounded-xl border border-[#8A8378]/15 p-8">
                 <p className="text-sm text-[#8A8378] text-center mb-4">

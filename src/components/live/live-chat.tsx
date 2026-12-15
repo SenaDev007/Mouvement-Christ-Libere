@@ -20,6 +20,15 @@ interface ChatMessage {
 interface LiveChatProps {
   liveId: string;
   isLive: boolean;
+  /** ⭐ V4.61 — nom DÉJÀ CONNU de l'utilisateur (session staff au studio,
+   *  membre connecté ou invité inscrit sur /live). Quand il existe, le
+   *  prompt « Choisissez votre nom pour participer » n'est JAMAIS affiché
+   *  : l'administrateur qui vient de lancer le live depuis le back-office
+   *  — comme tout membre identifié — rejoint le chat sous son vrai nom,
+   *  sans formulaire. Null/absent = visiteur réellement anonyme →
+   *  comportement historique (localStorage ou prompt inline, sans scroll
+   *  ni autofocus — règle V4.57). */
+  nomSession?: string | null;
 }
 
 const CHAT_POLL_INTERVAL = 2000;
@@ -61,7 +70,7 @@ function isTopChatMessage(msg: ChatMessage): boolean {
   return true;
 }
 
-export function LiveChat({ liveId, isLive }: LiveChatProps) {
+export function LiveChat({ liveId, isLive, nomSession = null }: LiveChatProps) {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [userName, setUserName] = useState("");
   const [input, setInput] = useState("");
@@ -107,6 +116,21 @@ export function LiveChat({ liveId, isLive }: LiveChatProps) {
     };
     fetchXp();
   }, [liveId]);
+
+  // ⭐ V4.61 — identité CONNUE → zéro prompt de nom. Une session (staff au
+  // studio, membre connecté / invité inscrit sur /live) PRIME sur le
+  // localStorage : l'admin qui lance le direct rejoint le chat sous son
+  // nom de compte, le formulaire « Choisissez votre nom pour participer »
+  // ne s'affiche que pour un visiteur réellement anonyme.
+  useEffect(() => {
+    const nom = nomSession?.trim();
+    if (!nom) return;
+    setUserName(nom);
+    setShowNamePrompt(false);
+    try {
+      localStorage.setItem("live-chat-username", nom);
+    } catch {}
+  }, [nomSession]);
 
   const seenIdsRef = useRef<Set<string>>(new Set());
   const likedMessagesRef = useRef<Set<string>>(new Set());
@@ -535,6 +559,12 @@ export function LiveChat({ liveId, isLive }: LiveChatProps) {
               <div className="space-y-2">
                 <p className="text-xs text-[#1E0F2B]/60 mb-2">Choisissez votre nom pour participer :</p>
                 <div className="flex gap-2">
+                  {/* ⭐ V4.57 — PAS d'autoFocus : le navigateur défilait la
+                      page jusqu'au chat (monté SOUS la vidéo sur mobile)
+                      dès l'arrivée sur /live — le viewer était projeté vers
+                      les commentaires sans rien demander, et difficile à
+                      faire remonter. Le focus se fait au clic dans le
+                      champ, comme n'importe quel input. */}
                   <input
                     type="text"
                     value={userName}
@@ -542,12 +572,6 @@ export function LiveChat({ liveId, isLive }: LiveChatProps) {
                     onKeyDown={(e) => e.key === "Enter" && handleSetName()}
                     placeholder="Votre nom"
                     maxLength={30}
-                    {/* ⭐ V4.57 — PAS d'autoFocus : le navigateur défilait la
-                        page jusqu'au chat (monté SOUS la vidéo sur mobile)
-                        dès l'arrivée sur /live — le viewer était projeté vers
-                        les commentaires sans rien demander, et difficile à
-                        faire remonter. Le focus se fait au clic dans le
-                        champ, comme n'importe quel input. */}
                     className="flex-1 px-3 py-2 rounded-lg bg-[#2A0E3D]/5 text-[#1E0F2B] text-sm placeholder:text-[#1E0F2B]/30 focus:outline-none focus:bg-[#2A0E3D]/10 border border-[#8A8378]/15"
                   />
                   <button

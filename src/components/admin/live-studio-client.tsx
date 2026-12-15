@@ -27,6 +27,11 @@ import {
   type LocalReplayMeta,
 } from "@/lib/local-replay-store";
 import Link from "next/link";
+// ⭐ V4.61 — useSession : le nom du staff connecté est passé au chat du
+// studio — l'administrateur qui lance le direct ne voit JAMAIS le
+// formulaire « Choisissez votre nom pour participer » (il rejoint le
+// chat sous son nom de compte, comme n'importe quel membre identifié).
+import { useSession } from "next-auth/react";
 // ⭐ V3.49 — Plugin obs-multi-rtmp : guide multidiffusion intégré au mode OBS,
 // avec URL + clé d'ingress DU LIVE en cours transmises au guide.
 import { LiveChat } from "@/components/live/live-chat";
@@ -150,6 +155,10 @@ export function LiveStudioClient({
   initialIsPaused = false, initialStartedAt = null, initialPausedAt = null,
   initialOverlayEnabled = false, initialOverlayState = null,
 }: LiveStudioClientProps) {
+  // ⭐ V4.61 — identité du staff connecté (NextAuth) : passée au chat du
+  // studio pour ne JAMAIS lui demander « Choisissez votre nom pour
+  // participer » — l'admin qui lance le direct est déjà identifié.
+  const { data: sessionStudio } = useSession();
   const [status, setStatus] = useState(initialStatus);
   const [isLive, setIsLive] = useState(initialStatus === "LIVE");
   const [loading, setLoading] = useState(false);
@@ -2373,7 +2382,7 @@ export function LiveStudioClient({
 
           {activeTab === "chat" && (
             <div className="h-[calc(100vh-280px)]">
-              {isLive ? <LiveChat liveId={liveId} isLive={isLive} /> : (
+              {isLive ? <LiveChat liveId={liveId} isLive={isLive} nomSession={sessionStudio?.user?.name ?? null} /> : (
                 <div className="flex items-center justify-center h-full bg-white rounded-2xl shadow-lg border border-[#c9a227]/35">
                   <div className="text-center">
                     <MessageCircle className="w-8 h-8 text-[#1e0f2b]/20 mx-auto mb-2" />
