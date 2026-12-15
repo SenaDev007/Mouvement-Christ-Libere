@@ -7,7 +7,7 @@ import {
   EgressClient,
   StreamOutput,
   EncodedFileOutput,
-  FileType,
+  EncodedFileType, // ⭐ V4.62 — FileType n'existe plus dans livekit-server-sdk 2.18.0 (build Turbopack échouait : « Export FileType doesn't exist ») — l'enum s'appelle EncodedFileType
   EncodingOptions,
   AudioCodec,
   VideoCodec,
@@ -168,7 +168,7 @@ export async function POST(
           height: 720,
         });
         const fileOutput = new EncodedFileOutput({
-          fileType: FileType.MP4,
+          fileType: EncodedFileType.MP4,
           filepath: filepathReplay,
         });
         const egressInfo = await egressClient.startRoomCompositeEgress(
@@ -190,6 +190,12 @@ export async function POST(
     const config = live.servant.streamConfig;
     const destinations: { url: string; name: string }[] = [];
     let rtmpSkippedReason: string | null = null;
+    // ⭐ V4.62 — tierCIngestUrl hissé au niveau fonction : il était déclaré
+    // dans le bloc « else » (multistream actif) mais AUSSI utilisé dans la
+    // boucle RTMP plus bas (transition broadcast + repli clé serviteur) →
+    // TS2304 « Cannot find name 'tierCIngestUrl' » à la compilation et
+    // ReferenceError à l'exécution dès qu'un egress YouTube échouait.
+    let tierCIngestUrl: string | null = null;
 
     const streamToYoutube = (live as Record<string, unknown>).streamToYoutube as boolean;
     const streamToFacebook = (live as Record<string, unknown>).streamToFacebook as boolean;
@@ -211,7 +217,7 @@ export async function POST(
       // Si un ingest Tier C est disponible, c'est LUI la destination
       // YouTube : le flux alimente le broadcast pré-créé → viewer, replay
       // et stats tombent juste. Sinon on garde la clé du serviteur.
-      let tierCIngestUrl: string | null = null;
+      // (tierCIngestUrl déclaré au niveau fonction — V4.62)
       if (streamToYoutube) {
         try {
           await ensureLiveYoutubeIngestColumn();
