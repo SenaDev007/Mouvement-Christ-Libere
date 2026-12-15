@@ -542,7 +542,12 @@ export function LiveChat({ liveId, isLive }: LiveChatProps) {
                     onKeyDown={(e) => e.key === "Enter" && handleSetName()}
                     placeholder="Votre nom"
                     maxLength={30}
-                    autoFocus
+                    {/* ⭐ V4.57 — PAS d'autoFocus : le navigateur défilait la
+                        page jusqu'au chat (monté SOUS la vidéo sur mobile)
+                        dès l'arrivée sur /live — le viewer était projeté vers
+                        les commentaires sans rien demander, et difficile à
+                        faire remonter. Le focus se fait au clic dans le
+                        champ, comme n'importe quel input. */}
                     className="flex-1 px-3 py-2 rounded-lg bg-[#2A0E3D]/5 text-[#1E0F2B] text-sm placeholder:text-[#1E0F2B]/30 focus:outline-none focus:bg-[#2A0E3D]/10 border border-[#8A8378]/15"
                   />
                   <button

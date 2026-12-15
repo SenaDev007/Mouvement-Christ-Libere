@@ -234,6 +234,57 @@ export function LiveStudioClient({
   //    (Chrome/WebView tourne les frames), et forcer width/height
   //    redémarrait la caméra en pleine diffusion.
   const [estPortrait, setEstPortrait] = useState(true);
+  // ⭐ V4.79 — MODE D'ORIENTATION COMPOSITE choisi par le pasteur :
+  // "auto" suit l'appareil (historique), "portrait"/"paysage" FORCENT le
+  // recadrage (crop centré) via le bouton « crop portrait → paysage ».
+  const [modeOrientation, setModeOrientation] = useState<"auto" | "portrait" | "paysage">("auto");
+
+  // ⭐ V4.79 — Échange du track composite publié (réutilisé par la rotation
+  // de l'appareil ET par le changement de mode forcé) : republier le track
+  // captureStream du canvas après un double frame, pour une renégociation
+  // propre sans écran noir.
+  const echangerTrackComposite = useCallback(async () => {
+    const room = roomRef.current;
+    const canvas = canvasRef.current;
+    if (!room || !canvas) return;
+    try {
+      // Laisser le MediaOverlay redessiner AU MOINS une frame après le
+      // changement d'orientation : le nouveau track démarre avec les
+      // BONNES dimensions (portrait ou paysage), pas les anciennes.
+      await new Promise<void>((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
+      );
+      const ancienStream = overlayStreamRef.current;
+      const ancienTrack = ancienStream?.getVideoTracks()[0] ?? null;
+      const nouveauStream = canvas.captureStream(30);
+      const nouveauTrack = nouveauStream.getVideoTracks()[0];
+      if (!nouveauTrack) return;
+      overlayStreamRef.current = nouveauStream;
+      try {
+        if (ancienTrack) room.localParticipant.unpublishTrack(ancienTrack);
+      } catch (err) {
+        console.warn("[studio] unpublish ancien track:", err);
+      }
+      await room.localParticipant.publishTrack(nouveauTrack, {
+        source: Track.Source.Camera,
+        name: "composite",
+      });
+      try { ancienTrack?.stop(); } catch {}
+      console.log("[studio] Track composite republié (orientation/mode changé — renégociation propre)");
+    } catch (err) {
+      console.error("[studio] Échange de track échoué:", err);
+    }
+  }, []);
+
+  // ⭐ V4.79 — changement de mode forcé pendant le direct → renégocier.
+  const modePrecedentRef = useRef<"auto" | "portrait" | "paysage">("auto");
+  useEffect(() => {
+    if (modePrecedentRef.current === modeOrientation) return;
+    modePrecedentRef.current = modeOrientation;
+    if (!isLive) return;
+    echangerTrackComposite();
+  }, [modeOrientation, isLive, echangerTrackComposite]);
+
   useEffect(() => {
     if (typeof window === "undefined" || !window.matchMedia) return;
     const mq = window.matchMedia("(orientation: portrait)");
@@ -241,36 +292,10 @@ export function LiveStudioClient({
     let echangeEnCours = false;
     const majOrientation = async () => {
       setEstPortrait(mq.matches);
-      const room = roomRef.current;
-      const canvas = canvasRef.current;
-      if (!isLive || echangeEnCours || !room || !canvas) return;
+      if (!isLive || echangeEnCours) return;
       echangeEnCours = true;
       try {
-        // Laisser le MediaOverlay redessiner AU MOINS une frame après le
-        // changement d'orientation : le nouveau track démarre avec les
-        // BONNES dimensions (portrait ou paysage), pas les anciennes.
-        await new Promise<void>((resolve) =>
-          requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
-        );
-        const ancienStream = overlayStreamRef.current;
-        const ancienTrack = ancienStream?.getVideoTracks()[0] ?? null;
-        const nouveauStream = canvas.captureStream(30);
-        const nouveauTrack = nouveauStream.getVideoTracks()[0];
-        if (!nouveauTrack) return;
-        overlayStreamRef.current = nouveauStream;
-        try {
-          if (ancienTrack) room.localParticipant.unpublishTrack(ancienTrack);
-        } catch (err) {
-          console.warn("[studio] unpublish ancien track:", err);
-        }
-        await room.localParticipant.publishTrack(nouveauTrack, {
-          source: Track.Source.Camera,
-          name: "composite",
-        });
-        try { ancienTrack?.stop(); } catch {}
-        console.log("[studio] Orientation changée — track composite republié (renégociation propre)");
-      } catch (err) {
-        console.error("[studio] Échange de track à l'orientation échoué:", err);
+        await echangerTrackComposite();
       } finally {
         echangeEnCours = false;
       }
@@ -281,7 +306,7 @@ export function LiveStudioClient({
       mq.removeEventListener("change", majOrientation);
       window.removeEventListener("orientationchange", majOrientation);
     };
-  }, [isLive]);
+  }, [isLive, echangerTrackComposite]);
   // ⭐ V3.37 — VRAI format d'enregistrement choisi par le navigateur (webm
   // sur Chrome/Firefox, mp4 sur iPhone/Safari : l'ancien code forçait webm,
   // format que Safari ne sait PAS enregistrer → aucun replay local sur
@@ -971,14 +996,17 @@ export function LiveStudioClient({
       pollStats();
       statsPollRef.current = setInterval(pollStats, 5000);
 
-      // ─── 6. ⭐ V3.27 — MULTISTREAMING RTMP EN TÂCHE DE FOND ───
-      // La configuration egress (listEgress + création par destination +
-      // poignée de main YouTube/Facebook) prend de 3 à 10 s : elle GELAIT
-      // le « Go Live ». Elle s'exécute désormais en parallèle et rapporte
-      // son résultat dans le bandeau d'info. Le « Terminer » reste
-      // utilisable pendant la configuration : l'arrêt attend l'egress en
-      // vol (≤ 12 s) pour couper proprement.
-      if (multistream.enabled && mediaProviderRef.current === "livekit") {
+      // ─── 6. ⭐ V4.57 — EGRESS : ENREGISTREMENT SERVEUR + MULTISTREAM RTMP ───
+      // Toujours appelé en LiveKit : l'egress FICHIER (replay MP4 serveur)
+      // démarre même SANS multistream configuré — le replay ne dépend plus
+      // du seul MediaRecorder du navigateur (studio fermé = replay perdu).
+      // Le RTMP YouTube/Facebook/… part en plus si le multistream est
+      // configuré. La configuration egress (listEgress + création par
+      // destination + poignée de main) prend de 3 à 10 s : elle s'exécute
+      // en parallèle et rapporte son résultat dans les bandeaux. Le
+      // « Terminer » reste utilisable pendant la configuration : l'arrêt
+      // attend l'egress en vol (≤ 12 s) pour couper proprement.
+      if (mediaProviderRef.current === "livekit") {
         const egressTask = (async () => {
           try {
             const egressRes = await apiFetch(`/api/live/${liveId}/egress`, {
@@ -986,24 +1014,63 @@ export function LiveStudioClient({
               headers: { "Content-Type": "application/json" },
             });
             const egressData = await egressRes.json().catch(() => ({}));
-            console.log("[studio] Egress RTMP response:", egressData);
+            console.log("[studio] Egress response:", egressData);
             if (liveEndedRef.current) return; // arrêté entre-temps : ne pas écraser les bandeaux
-            if (egressRes.ok && egressData.totalStarted > 0) {
-              const reused = (egressData.results || []).some((r: { reused?: boolean }) => r.reused);
-              setInfo(`✓ Multistreaming actif (${egressData.totalStarted} destination(s))${reused ? " — egress réutilisé" : ""}`);
-            } else if (egressRes.ok && egressData.totalFailed > 0) {
-              const failed = egressData.results?.filter((r: { egressId: string | null }) => !r.egressId).map((r: { name: string; error?: string }) => `${r.name}: ${r.error || "échec"}`).join(", ");
-              setInfo(`⚠ Multistreaming: ${egressData.totalFailed} échec(s) — ${failed}`);
-              setError(`RTMP échoué: ${failed}`);
-            } else if (!egressRes.ok) {
+            if (!egressRes.ok) {
               const errMsg = egressData.error || `HTTP ${egressRes.status}`;
               const diag = egressData.diagnostic ? `\n${egressData.diagnostic.join("\n")}` : "";
-              setInfo(`⚠ Multistreaming échoué: ${errMsg}${diag}`);
-              setError(`Multistreaming: ${errMsg}${diag}`);
+              setInfo(`⚠ Egress échoué: ${errMsg}${diag}`);
+              setError(`Egress: ${errMsg}${diag}`);
+              return;
+            }
+            // Enregistrement serveur (replay MP4 de secours au navigateur)
+            if (egressData.recording?.started) {
+              setInfo(
+                egressData.recording.reused
+                  ? "✓ Enregistrement serveur du replay déjà actif"
+                  : "✓ Enregistrement serveur du replay démarré (secours au navigateur)"
+              );
+            } else if (egressData.recording?.error) {
+              setError(`Enregistrement serveur: ${egressData.recording.error}`);
+            }
+            // Multistream RTMP
+            const raisonSkip = egressData.rtmpSkippedReason as string | null;
+            if (raisonSkip) {
+              setInfo(`⚠ Diffusion YouTube/Facebook NON démarrée — ${raisonSkip}`);
+            } else if (egressData.totalStarted > 0) {
+              const reused = (egressData.results || []).some((r: { reused?: boolean }) => r.reused);
+              setInfo(`✓ Multistreaming actif (${egressData.totalStarted} destination(s))${reused ? " — egress réutilisé" : ""}`);
+              // ⭐ V4.57 — LE BROADCAST YOUTUBE DOIT PASSER EN « LIVE » :
+              // enableAutoStart ne déclenche pas toujours le démarrage réel
+              // (la chaîne restait HORS LIGNE pendant que le flux coulait).
+              // La transition est tentée côté serveur à l'egress, puis ici
+              // à 25 s et 60 s — le flux RTMP doit couler pour que YouTube
+              // accepte la transition. Best-effort (silencieux au pire).
+              const tenterTransition = (raison: string) => {
+                apiFetch(`/api/live/${liveId}/youtube-transition`, { method: "POST" })
+                  .then((r) => r.json().catch(() => ({})))
+                  .then((d) => {
+                    if (d?.ok || d?.skipped) {
+                      console.log(`[studio] Transition YouTube (${raison}) : OK`, d);
+                    } else {
+                      console.warn(`[studio] Transition YouTube (${raison}) : échec`, d);
+                    }
+                  })
+                  .catch(() => {});
+              };
+              setTimeout(() => { if (!liveEndedRef.current) tenterTransition("t+25s"); }, 25_000);
+              setTimeout(() => { if (!liveEndedRef.current) tenterTransition("t+60s"); }, 60_000);
+            } else if (egressData.totalFailed > 0) {
+              const failed = (egressData.results || [])
+                .filter((r: { egressId: string | null }) => !r.egressId)
+                .map((r: { name: string; error?: string }) => `${r.name}: ${r.error || "échec"}`)
+                .join(", ");
+              setInfo(`⚠ Multistreaming: ${egressData.totalFailed} échec(s) — ${failed}`);
+              setError(`RTMP échoué: ${failed}`);
             }
           } catch (err) {
-            console.error("[studio] Failed to start RTMP egress:", err);
-            if (!liveEndedRef.current) setError(`RTMP egress: ${err instanceof Error ? err.message : "erreur"}`);
+            console.error("[studio] Failed to start egress:", err);
+            if (!liveEndedRef.current) setError(`Egress: ${err instanceof Error ? err.message : "erreur"}`);
           }
         })();
         egressInFlightRef.current = egressTask.then(
@@ -2141,16 +2208,32 @@ export function LiveStudioClient({
                 <span className="hidden sm:inline">{screenSharing ? "Stop écran" : "Partager écran"}</span>
               </button>
 
-              {/* ⭐ V4.78 — indicateur d'orientation DYNAMIQUE : l'aperçu et
-                  la diffusion suivent le portrait / paysage de l'appareil ;
-                  à chaque rotation pendant le direct, la piste publiée est
-                  ré-négociée proprement (pas d'écran noir). */}
-              <span
-                className="flex items-center gap-1.5 px-3 py-2.5 rounded-lg text-xs font-semibold bg-[#C9A227]/10 text-[#a3821c]"
-                title="L'écran caméra suit automatiquement l'orientation du téléphone (portrait ou paysage)"
+              {/* ⭐ V4.79 — BOUTON d'orientation (avant : un simple <span>
+                  passif que le pasteur croyait cliquable) : cycle
+                  Auto → Portrait forcé → Paysage forcé. En forcé, le flux
+                  est RECADRÉ (crop centré) pour REMPLIR le cadre et le
+                  track composite est re-négocié proprement en plein live. */}
+              <button
+                onClick={() =>
+                  setModeOrientation((m) =>
+                    m === "auto" ? "portrait" : m === "portrait" ? "paysage" : "auto"
+                  )
+                }
+                className="flex items-center gap-1.5 px-3 py-2.5 rounded-lg text-xs font-semibold bg-[#C9A227]/10 text-[#a3821c] hover:bg-[#C9A227]/20 transition-colors"
+                title={
+                  modeOrientation === "auto"
+                    ? "Auto : suit l'orientation de l'appareil — cliquez pour forcer le PORTRAIT"
+                    : modeOrientation === "portrait"
+                    ? "Portrait forcé (crop centré) — cliquez pour basculer en PAYSAGE"
+                    : "Paysage forcé (crop centré) — cliquez pour revenir en AUTO"
+                }
               >
-                {estPortrait ? "📱 Portrait" : "🖥 Paysage"}
-              </span>
+                {modeOrientation === "auto"
+                  ? (estPortrait ? "📱 Auto" : "🖥 Auto")
+                  : modeOrientation === "portrait"
+                  ? "📱 Portrait"
+                  : "🖥 Paysage"}
+              </button>
 
               <MediaOverlay
                 canvasRef={canvasRef}
@@ -2160,6 +2243,9 @@ export function LiveStudioClient({
                 isPaused={isPaused}
                 mirror={cameraOn && !screenSharing}
                 onCanvasStream={(stream) => { overlayStreamRef.current = stream; }}
+                // ⭐ V4.79 — le mode d'orientation forcé par le bouton :
+                // "auto" (suit le flux), "portrait" ou "paysage" (crop centré).
+                orientationMode={modeOrientation}
                 // ⭐ V3.33 — Restauration + persistance de l'overlay
                 initialShowOverlay={initialOverlayEnabled}
                 initialImages={initialOverlayState?.overlayImages}

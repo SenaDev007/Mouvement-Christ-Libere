@@ -19,6 +19,7 @@ import {
 } from "@/lib/staff-space/annonces";
 import { ANNONCE_CATEGORIES } from "@/lib/staff-space/constants";
 import { TexteRichePublic } from "@/components/annonces/texte-riche";
+import { analyserLienVideo } from "@/lib/video-embed";
 
 /**
  * ⭐ V3.67 — Page publique « Annonces du ministère ».
@@ -320,13 +321,34 @@ export default async function AnnoncesPage({
                                   <VideoIcon className="w-3.5 h-3.5" />
                                   Vidéo de cette publication
                                 </p>
-                                <video
-                                  src={a.videoUrl}
-                                  controls
-                                  preload="metadata"
-                                  poster={a.imageUrl || undefined}
-                                  className="w-full max-h-[420px] rounded-lg bg-black object-contain"
-                                />
+                                {(() => {
+                                  // ⭐ V4.57 — LIEN YouTube / TikTok : lecteur
+                                  // INTÉGRÉ qui s'auto-joue (comme un fichier),
+                                  // sinon lecteur <video> du fichier stocké.
+                                  const lien = analyserLienVideo(a.videoUrl);
+                                  if (lien) {
+                                    return (
+                                      <iframe
+                                        src={lien.genre === "youtube"
+                                          ? `https://www.youtube.com/embed/${lien.id}?rel=0`
+                                          : lien.embedUrl}
+                                        className="w-full aspect-video rounded-lg bg-black"
+                                        allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                                        allowFullScreen
+                                        title={`Vidéo — ${a.title}`}
+                                      />
+                                    );
+                                  }
+                                  return (
+                                    <video
+                                      src={a.videoUrl}
+                                      controls
+                                      preload="metadata"
+                                      poster={a.imageUrl || undefined}
+                                      className="w-full max-h-[420px] rounded-lg bg-black object-contain"
+                                    />
+                                  );
+                                })()}
                               </div>
                             </aside>
                           )}

@@ -71,6 +71,7 @@ import { ANNONCE_CATEGORIES } from "@/lib/staff-space/constants";
 import { envoyerMediaFichier } from "@/lib/staff-space/upload-chunks-client";
 import { texteBrute } from "@/lib/staff-space/texte-riche";
 import { EditeurRiche } from "@/components/staff-space/editeur-riche";
+import { analyserLienVideo, estLienVideoPlateforme } from "@/lib/video-embed";
 import { TexteRichePublic } from "@/components/annonces/texte-riche";
 import { Pagination } from "@/components/staff-space/pagination";
 
@@ -188,6 +189,14 @@ function ChampMedia({
   const [infoEnvoi, setInfoEnvoi] = useState("");
   const [erreurLocale, setErreurLocale] = useState("");
   const [nomFichier, setNomFichier] = useState("");
+  // ⭐ V4.57 — LIEN YouTube / TikTok : champ local du lien tapé (pré-rempli
+  // si la valeur actuelle est déjà un lien de plateforme). La saisie n'est
+  // poussée dans le formulaire qu'au clic « Utiliser ce lien » (ou Entrée),
+  // avec validation : un lien invalide est refusé avec un message clair.
+  const [saisieLien, setSaisieLien] = useState(
+    valeur && estLienVideoPlateforme(valeur) ? valeur : ""
+  );
+  const [erreurLien, setErreurLien] = useState("");
   const refFichier = useRef<HTMLInputElement>(null);
   // ⭐ V4.62 — un envoi qui se termine APRÈS démontage ne doit plus
   // toucher au formulaire (closure périmée).
@@ -256,6 +265,23 @@ function ChampMedia({
               alt="Aperçu de la couverture"
               className="w-full max-h-44 object-contain bg-white"
             />
+          ) : analyserLienVideo(valeur) ? (
+            /* ⭐ V4.57 — LIEN YouTube / TikTok : aperçu en EMBED (un
+               <video src="https://youtube…" ne jouerait jamais). */
+            (() => {
+              const lien = analyserLienVideo(valeur);
+              return lien ? (
+                <iframe
+                  src={lien.genre === "youtube"
+                    ? `https://www.youtube.com/embed/${lien.id}`
+                    : lien.embedUrl}
+                  className="w-full aspect-video bg-black"
+                  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                  allowFullScreen
+                  title="Aperçu du lien vidéo"
+                />
+              ) : null;
+            })()
           ) : (
             <video
               src={valeur}
@@ -316,6 +342,66 @@ function ChampMedia({
             <UploadCloud className="w-4 h-4" />
             {valeur ? "Remplacer le fichier" : "Choisir un fichier depuis l'ordinateur"}
           </button>
+
+          {kind === "video" && (
+            /* ⭐ V4.57 — DEMANDE DU PASTEUR : « au cas où il y a un lien
+               YouTube ou TikTok, il faut qu'on puisse joindre ce lien-là
+               qui va s'auto-jouer » — alternative à l'envoi de fichier,
+               dans le MÊME champ videoUrl (dernier choix gagne). */
+            <div className="mt-2 pt-2 border-t border-[#c9a227]/20">
+              <div className="flex items-center gap-1.5 text-[10px] text-[#8a8378] mb-1">
+                <Link2 className="w-3 h-3 text-[#6b4480]" />
+                ou coller un lien YouTube / TikTok — il s&apos;intégrera et jouera
+                automatiquement (lecteur intégré, comme sur les plateformes)
+              </div>
+              <div className="flex gap-1.5">
+                <input
+                  type="url"
+                  value={saisieLien}
+                  onChange={(e) => {
+                    setSaisieLien(e.target.value);
+                    setErreurLien("");
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") {
+                      e.preventDefault();
+                      const lien = (e.currentTarget as HTMLInputElement).value.trim();
+                      const analyse = analyserLienVideo(lien);
+                      if (!analyse) {
+                        setErreurLien("Lien YouTube ou TikTok invalide — ex. https://www.youtube.com/watch?v=… ou https://www.tiktok.com/@user/video/123");
+                        return;
+                      }
+                      onChange(analyse.lienCanonique);
+                    }
+                  }}
+                  placeholder="https://www.youtube.com/watch?v=… ou https://www.tiktok.com/@user/video/123"
+                  className="flex-1 px-2.5 py-2 rounded-lg bg-white text-[#1e0f2b] text-xs placeholder:text-[#8a8378]/60 border border-[#c9a227]/40 focus:outline-none focus:border-[#a3821c]"
+                />
+                <button
+                  type="button"
+                  onClick={() => {
+                    const analyse = analyserLienVideo(saisieLien.trim());
+                    if (!analyse) {
+                      setErreurLien("Lien YouTube ou TikTok invalide — ex. https://www.youtube.com/watch?v=… ou https://www.tiktok.com/@user/video/123");
+                      return;
+                    }
+                    setErreurLien("");
+                    onChange(analyse.lienCanonique);
+                  }}
+                  disabled={!saisieLien.trim()}
+                  className="px-3 py-2 rounded-lg bg-[#2A0E3D] text-[#DDBE55] text-xs font-bold hover:bg-[#3D1A54] transition-colors disabled:opacity-40 whitespace-nowrap"
+                >
+                  Utiliser ce lien
+                </button>
+              </div>
+              {erreurLien && (
+                <p className="text-[10px] text-[#c05a3c] mt-1 flex items-center gap-1">
+                  <AlertCircle className="w-3 h-3" />
+                  {erreurLien}
+                </p>
+              )}
+            </div>
+          )}
         </>
       )}
 

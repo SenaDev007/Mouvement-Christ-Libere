@@ -274,21 +274,34 @@ export async function GET() {
           };
         }),
         viesTransformees,
-        annonces: annonces.map((a) => ({
-          id: a.id,
-          title: a.title,
-          content: a.content,
-          category: a.category,
-          // ⭐ V4.53 — champs média de la publication (le mobile affiche
-          // l'image de couverture, lit la vidéo, montre l'auteur).
-          type: a.type,
-          lead: a.lead || "",
-          imageUrl: a.imageUrl || "",
-          videoUrl: a.videoUrl || "",
-          authorName: a.authorName || "",
-          isFeatured: a.isFeatured,
-          publishedAt: a.publishedAt?.toISOString() || a.createdAt?.toISOString() || "",
-        })),
+        annonces: annonces.map((a) => {
+          // ⭐ V4.57 — LIEN YouTube / TikTok sur une publication : le mobile
+          // reçoit les mêmes identifiants d'embed que les `videos` (le lecteur
+          // intégré joue le lien), videoUrl reste le champ source.
+          const youtubeIdAnnonce =
+            a.videoUrl?.match(/v=([a-zA-Z0-9_-]{11})/)?.[1] ||
+            a.videoUrl?.match(/youtu\.be\/([a-zA-Z0-9_-]{11})/)?.[1] ||
+            a.videoUrl?.match(/youtube\.com\/shorts\/([a-zA-Z0-9_-]{11})/)?.[1] ||
+            "";
+          const tiktokIdAnnonce = extraireTiktokId(a.videoUrl);
+          return {
+            id: a.id,
+            title: a.title,
+            content: a.content,
+            category: a.category,
+            // ⭐ V4.53 — champs média de la publication (le mobile affiche
+            // l'image de couverture, lit la vidéo, montre l'auteur).
+            type: a.type,
+            lead: a.lead || "",
+            imageUrl: a.imageUrl || "",
+            videoUrl: a.videoUrl || "",
+            youtubeId: youtubeIdAnnonce,
+            tiktokId: tiktokIdAnnonce,
+            authorName: a.authorName || "",
+            isFeatured: a.isFeatured,
+            publishedAt: a.publishedAt?.toISOString() || a.createdAt?.toISOString() || "",
+          };
+        }),
         // ⭐ V4.54 — GALERIE PHOTOS (slide Hero mobile, carrousel d'accueil,
         // écran /app/galerie) : chaque photo porte SON TEXTE ACCOMPAGNANT
         // paramétré au back-office (/admin/galerie) — directive du pasteur :

@@ -586,6 +586,57 @@ export async function transitionBroadcastToComplete(
 }
 
 /**
+ * ⭐ V4.57 — Transitionne un broadcast vers l'état "live" (démarrage RÉEL).
+ *
+ * Anomalie remontée par le pasteur : « les clés de stream sont paramétrées
+ * et le live démarre, mais le live n'est pas réellement lancé du côté de
+ * YouTube ». Cause : le broadcast Tier C est créé avec enableAutoStart, mais
+ * YouTube ne déclenche PAS toujours l'auto-démarrage quand l'egress RTMP
+ * LiveKit commence à pousser (le broadcast reste en "ready"/"testing") —
+ * la chaîne affiche HORS LIGNE pendant que le flux coule réellement.
+ *
+ * Cette transition explicite force le passage en "live" dès que le flux
+ * RTMP est actif. À appeler quelques secondes après le démarrage de
+ * l'egress YouTube (le broadcast doit être "ready" et le stream actif).
+ * Best-effort : en cas d'échec (transition prématurée…), le studio
+ * réessaie automatiquement (2ᵉ tentative différée).
+ *
+ * @param broadcastId L'ID du broadcast (= video ID, live.youtubeUrl)
+ */
+export async function transitionBroadcastToLive(
+  broadcastId: string
+): Promise<{ ok: boolean; status?: string; error?: string }> {
+  if (!isYouTubeOAuthConfigured()) {
+    return { ok: false, error: "OAuth YouTube non configuré" };
+  }
+
+  try {
+    const auth = getYouTubeOAuthClient();
+    const youtube = google.youtube({ version: "v3", auth });
+
+    const response = await youtube.liveBroadcasts.transition({
+      id: broadcastId,
+      broadcastStatus: "live",
+      part: ["id", "status"],
+    });
+
+    const status = response.data.status?.lifeCycleStatus || "unknown";
+    console.log(`[youtube] Broadcast ${broadcastId} → live (lifeCycleStatus: ${status})`);
+    return { ok: true, status };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    // « redundant transition » / « already live » : le broadcast EST déjà
+    // en live → c'est un succès fonctionnel, pas une erreur.
+    if (/redundant|already|inactive/i.test(message)) {
+      console.log(`[youtube] Transition live redondante pour ${broadcastId} (${message.slice(0, 120)})`);
+      return { ok: true, status: "live (déjà)" };
+    }
+    console.error("[youtube] Erreur transitionBroadcastToLive:", message);
+    return { ok: false, error: message };
+  }
+}
+
+/**
  * ⭐ V3.36 — Trouve l'ID vidéo du broadcast ACTUELLEMENT en direct sur la
  * chaîne (lifeCycleStatus "live").
  *

@@ -115,6 +115,15 @@ export function LiveViewerClient({ live }: LiveViewerClientProps) {
     viewerFirstNameRef.current = viewerFirstName;
   }, [viewerFirstName]);
 
+  // ⭐ V4.57 — ARRIVÉE EN HAUT DE PAGE : quel que soit l'état du chat
+  // (prompt de nom, reprise de session…), la page /live s'ouvre TOUJOURS
+  // sur le lecteur vidéo — jamais projetée vers la section commentaires.
+  useEffect(() => {
+    if (typeof window !== "undefined") {
+      window.scrollTo(0, 0);
+    }
+  }, []);
+
   // ─── Auto-join pour utilisateurs NextAuth connectés ───
   useEffect(() => {
     if (status === "loading") return; // Attendre que la session soit résolue

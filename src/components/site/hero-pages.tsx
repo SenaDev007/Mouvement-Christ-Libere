@@ -27,6 +27,7 @@ import { motion } from "framer-motion";
 import Link from "next/link";
 import Image from "next/image";
 import { texteBrute } from "@/lib/staff-space/texte-riche";
+import { estLienVideoPlateforme } from "@/lib/video-embed";
 import {
   Megaphone,
   Newspaper,
@@ -172,8 +173,12 @@ export function SlidePublications({
 
           {/* Vidéo (annonce vidéo uploadée du back-office) OU titre plein —
               ⭐ V4.63 : vidéo COMPACTE (max-w-xl + plafond de hauteur) :
-              toute la slide tient dans l'écran sans défilement. */}
-          {publication.videoUrl ? (
+              toute la slide tient dans l'écran sans défilement.
+              ⭐ V4.57 — LIEN YouTube / TikTok : le hero ne peut pas jouer
+              un iframe en autoPlay muted loop → la publication est traitée
+              comme les annonces à image (titre plein) ; la vidéo
+              s'auto-joue dans son lecteur intégré sur la page /annonces. */}
+          {publication.videoUrl && !estLienVideoPlateforme(publication.videoUrl) ? (
             <motion.div
               key={publication.id}
               initial={{ opacity: 0, scale: 0.96 }}
