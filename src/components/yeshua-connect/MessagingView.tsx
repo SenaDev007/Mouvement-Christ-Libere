@@ -56,7 +56,7 @@ import {
   MessageCircle, AtSign, ChevronUp, ChevronRight, Copy, UploadCloud,
   PhoneOff, MicOff, VolumeX, Download, Film, VideoOff, EyeOff,
   Radio, Camera, PanelLeftOpen, PanelLeftClose, Shield, Crown, LifeBuoy,
-  Ban, MapPin, UserX, UserCheck, Clock, WifiOff, CheckSquare,
+  Ban, MapPin, UserX, UserCheck, Clock, WifiOff, CheckSquare, RefreshCw,
 } from "lucide-react";
 import { Room, RoomEvent, Track, RemoteAudioTrack } from "livekit-client";
 import { cn } from "@/lib/utils";
@@ -499,6 +499,9 @@ export function MessagingView() {
   // l'arrêt d'un direct enregistré, le diffuseur remplit titre / objet /
   // corps / versets puis publie le tout en bloc (message du canal + fichier).
   const [directPublish, setDirectPublish] = useState<{ recordingUrl: string; audioOnly: boolean } | null>(null);
+  // ⭐ V4.67 — compteur de fraîcheur des « Enregistrements passés » : incrémenté
+  // à l'arrêt d'un direct et après chaque publication → le panneau se recharge.
+  const [directRecordingsVersion, setDirectRecordingsVersion] = useState(0);
   const [publishTitre, setPublishTitre] = useState("");
   const [publishObjet, setPublishObjet] = useState("");
   const [publishCorps, setPublishCorps] = useState("");
@@ -3890,6 +3893,9 @@ export function MessagingView() {
         return next;
       });
       showToast("Direct arrêté", "success");
+      // ⭐ V4.67 — la liste « Enregistrements passés » se recharge (le message
+      // publié apparaît dès qu'il est confirmé).
+      setDirectRecordingsVersion((v) => v + 1);
       // ⭐ V4.52 — un direct ENREGISTRÉ s'achève par l'envoi du fichier au
       // stockage GitHub, puis le formulaire de publication en bloc (titre /
       // objet / corps / versets + fichier lu depuis GitHub).
@@ -3949,6 +3955,8 @@ export function MessagingView() {
       if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
       setDirectPublish(null);
       showToast(data.warning || "Récapitulatif du direct publié dans le canal", "success");
+      // ⭐ V4.67 — l'enregistrement publié apparaît aussitôt dans la liste.
+      setDirectRecordingsVersion((v) => v + 1);
     } catch (e) {
       console.error("[direct] publish failed:", e);
       showToast(e instanceof Error ? e.message : "Publication impossible", "error");
@@ -5020,6 +5028,7 @@ export function MessagingView() {
             audioPlaybackBlocked={audioPlaybackBlocked}
             onUnlockAudio={unlockAudioPlayback}
             voiceReconnecting={voiceReconnecting}
+            recordingsVersion={directRecordingsVersion}
           />
           ) : (
         /* Messages (uniquement pour les canaux non-VOICE) */
@@ -8734,6 +8743,170 @@ function ParticipantVideoTile({
   );
 }
 
+// ═══════════════════════════════════════════════════════════════════════
+//  ⭐ V4.67 — ENREGISTREMENTS PASSÉS D'UN CANAL VOCAL : les directs
+//  enregistrés puis publiés sont des messages AUDIO/VIDEO du canal dont le
+//  fichier vit dans storage/*/directs du stockage GitHub. On les liste ICI
+//  — AVANT le bouton « Lancer un direct » (vue hors connexion) et repliés
+//  pendant le direct (vue connectée) — demande du pasteur : « après le
+//  direct, on doit voir les enregistrements passés, et après ça le bouton
+//  Lancer un direct ».
+// ═══════════════════════════════════════════════════════════════════════
+type DirectRecordingMsg = {
+  id: string;
+  content: string;
+  type: string;
+  attachmentUrl?: string | null;
+  attachmentName?: string | null;
+  duration?: number | null;
+  createdAt: string;
+};
+
+function DirectRecordingsPanel({ convId, version, compact }: {
+  convId: string;
+  version?: number;
+  compact?: boolean;
+}) {
+  const [items, setItems] = useState<DirectRecordingMsg[] | null>(null);
+  const [enErreur, setEnErreur] = useState(false);
+  const [ouvert, setOuvert] = useState(false);
+  const [rechargement, setRechargement] = useState(false);
+  const [tick, setTick] = useState(0);
+
+  useEffect(() => {
+    let vivant = true;
+    setRechargement(true);
+    (async () => {
+      try {
+        const res = await fetch(
+          api.url(`/api/yeshua-connect/conversations/${convId}/messages?limit=50`),
+          { cache: "no-store" },
+        );
+        const data = await res.json().catch(() => null);
+        if (!res.ok || !Array.isArray(data)) throw new Error("ko");
+        const filtres = (data as DirectRecordingMsg[]).filter(
+          (m) =>
+            (m.type === "AUDIO" || m.type === "VOICE" || m.type === "VIDEO") &&
+            typeof m.attachmentUrl === "string" &&
+            (m.attachmentUrl!.includes("/directs/") || (m.attachmentName || "").startsWith("direct-")),
+        );
+        if (vivant) {
+          setItems(filtres);
+          setEnErreur(false);
+        }
+      } catch {
+        if (vivant) {
+          setItems([]);
+          setEnErreur(true);
+        }
+      } finally {
+        if (vivant) setRechargement(false);
+      }
+    })();
+    return () => { vivant = false; };
+  }, [convId, version, tick]);
+
+  const liste = items ?? [];
+  const derive = !compact || ouvert;
+  return (
+    <div
+      className={cn(
+        "rounded-xl border border-[#C9A227]/25 bg-white/80 backdrop-blur-sm text-left",
+        compact ? "mx-4 mt-3" : "mb-5",
+      )}
+    >
+      <div
+        role="button"
+        tabIndex={0}
+        onClick={() => compact && setOuvert((o) => !o)}
+        className={cn(
+          "flex items-center gap-2 px-3 py-2.5 select-none",
+          compact && "cursor-pointer hover:bg-[#FAF6EF]/60 rounded-t-xl transition-colors",
+        )}
+      >
+        <Radio className="w-4 h-4 text-[#C9A227] flex-shrink-0" />
+        <span className="text-xs font-bold text-[#1E0F2B]">
+          Enregistrements passés{liste.length > 0 ? ` (${liste.length})` : ""}
+        </span>
+        <span className="ml-auto flex items-center gap-1.5">
+          {rechargement ? (
+            <Loader2 className="w-3.5 h-3.5 animate-spin text-[#C9A227]" />
+          ) : (
+            <button
+              type="button"
+              title="Rafraîchir"
+              onClick={(e) => { e.stopPropagation(); setTick((t) => t + 1); }}
+              className="p-1 rounded hover:bg-[#FAF6EF] text-[#8A8378] hover:text-[#1E0F2B] transition-colors"
+            >
+              <RefreshCw className="w-3.5 h-3.5" />
+            </button>
+          )}
+          {compact && (
+            <ChevronRight className={cn("w-3.5 h-3.5 text-[#8A8378] transition-transform", ouvert && "rotate-90")} />
+          )}
+        </span>
+      </div>
+      {derive && (
+        <div className="px-3 pb-3 space-y-2.5">
+          {liste.length === 0 ? (
+            <p className="text-[11px] text-[#8A8378] leading-relaxed">
+              {enErreur
+                ? "Impossible de charger les enregistrements — vérifiez la connexion."
+                : "Aucun enregistrement pour l'instant — les directs enregistrés puis publiés apparaîtront ici."}
+            </p>
+          ) : (
+            liste.map((m) => {
+              const estVideo = m.type === "VIDEO";
+              const lignes = m.content.split("\n").map((l) => l.trim()).filter(Boolean);
+              const titre = lignes[0] || m.attachmentName || "Enregistrement du direct";
+              const reste = lignes.slice(1).join("\n");
+              return (
+                <div
+                  key={m.id}
+                  className="pt-2.5 border-t border-[#C9A227]/15 first:border-t-0 first:pt-0.5 space-y-1.5"
+                >
+                  <div className="flex items-center gap-2 min-w-0">
+                    {estVideo ? (
+                      <Video className="w-3.5 h-3.5 text-[#8C5FA8] flex-shrink-0" />
+                    ) : (
+                      <Volume2 className="w-3.5 h-3.5 text-[#C9A227] flex-shrink-0" />
+                    )}
+                    <span className="text-xs font-bold text-[#1E0F2B] truncate">{titre}</span>
+                    <span className="ml-auto text-[10px] text-[#8A8378] flex-shrink-0">
+                      {new Date(m.createdAt).toLocaleString("fr-FR", {
+                        day: "2-digit", month: "2-digit", year: "numeric",
+                        hour: "2-digit", minute: "2-digit",
+                      })}
+                    </span>
+                  </div>
+                  {reste && (
+                    <p className="text-[11px] text-[#8A8378] whitespace-pre-line line-clamp-4">{reste}</p>
+                  )}
+                  {estVideo ? (
+                    <video
+                      src={m.attachmentUrl!}
+                      controls
+                      preload="metadata"
+                      className="w-full rounded-lg bg-black max-h-64"
+                    />
+                  ) : (
+                    <AudioPlayer
+                      src={m.attachmentUrl!}
+                      duration={m.duration ?? undefined}
+                      attachmentName={m.attachmentName ?? undefined}
+                      variant="purple"
+                    />
+                  )}
+                </div>
+              );
+            })
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
 function VoiceChannelView({
   conv,
   connected,
@@ -8764,6 +8937,7 @@ function VoiceChannelView({
   audioPlaybackBlocked,
   onUnlockAudio,
   voiceReconnecting,
+  recordingsVersion,
   jitsiActive,
   onStartJitsi,
   onStopJitsi,
@@ -8799,6 +8973,8 @@ function VoiceChannelView({
   audioPlaybackBlocked?: boolean;
   onUnlockAudio?: () => void;
   voiceReconnecting?: boolean;
+  /** ⭐ V4.67 — compteur de fraîcheur du panneau « Enregistrements passés » */
+  recordingsVersion?: number;
   /** ⭐ V3.19 — Plan C : repli Jitsi du canal vocal (LiveKit indisponible). */
   jitsiActive?: boolean;
   onStartJitsi?: () => void;
@@ -9018,10 +9194,20 @@ function VoiceChannelView({
         </div>
       )}
 
+      {/* ─── ⭐ V4.67 — ENREGISTREMENTS PASSÉS : visibles CONNECTÉ aussi
+          (repliables) — après l'arrêt du direct, l'admin voit tout de suite
+          ce qui a été enregistré sans quitter le canal. ───────────────── */}
+      {connected && !jitsiActive && (
+        <DirectRecordingsPanel convId={conv.id} version={recordingsVersion} compact />
+      )}
+
       {/* ─── Corps : en attente d'un direct OU participants ──────────── */}
       {jitsiActive ? null : !connected ? (
-        <div className="flex-1 flex flex-col items-center justify-center p-6 text-center">
-          <div className="max-w-sm w-full">
+        <div className="flex-1 flex flex-col min-h-0 overflow-y-auto p-6 text-center">
+          <div className="max-w-sm w-full mx-auto">
+            {/* ⭐ V4.67 — enregistrements passés AVANT le bouton de lancement
+                (demande du pasteur) */}
+            <DirectRecordingsPanel convId={conv.id} version={recordingsVersion} />
             {conv.avatarUrl ? (
               <img
                 src={conv.avatarUrl}
