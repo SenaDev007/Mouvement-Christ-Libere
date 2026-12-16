@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { auth } from "@/auth";
-import { ensureChannelAvatarUrl, ensureChannelIsDirectColumn, ensureChannelIsIntercessionColumn, ensureVoiceVideoColumns, ensureV29Schema, ensureUserBlockTable } from "@/lib/ensure-schema";
+import { ensureChannelAvatarUrl, ensureChannelIsDirectColumn, ensureChannelIsIntercessionColumn, ensureMessageDeletionTable, ensureVoiceVideoColumns, ensureV29Schema, ensureUserBlockTable } from "@/lib/ensure-schema";
 
 /** Rôles pouvant voir les canaux RESTRICTED (pasteurs / modération). */
 const PRIVILEGED_ROLES = new Set(["SUPER_ADMIN", "ADMIN", "MODERATOR"]);
@@ -113,6 +113,23 @@ export async function GET(_req: NextRequest) {
     // et le filtre du canal dédié repose dessus).
     await ensureChannelIsIntercessionColumn();
 
+    // ⭐ V4.66 — « SUPPRIMER POUR MOI » PERSISTÉ : l'aperçu de la liste
+    // (lastMessagePreview) ne doit pas révéler un message que
+    // l'utilisateur a retiré de son fil. On charge d'abord la liste, puis
+    // on remplace le dernier message par le prochain visible quand c'est
+    // nécessaire (best-effort, table MessageDeletion absente = aucun filtre).
+    await ensureMessageDeletionTable();
+    const deletedForMeIds = new Set<string>();
+    try {
+      const rows = await db.$queryRawUnsafe<Array<{ messageId: string }>>(
+        `SELECT "messageId" FROM "MessageDeletion" WHERE "userId" = $1`,
+        userId,
+      );
+      for (const r of rows) deletedForMeIds.add(r.messageId);
+    } catch {
+      // table absente / instance froide — aucun masquage (dégradation douce)
+    }
+
     // Charger les canaux + membres + dernier message en une seule requête
     const channels = await db.channel.findMany({
       // Filtrer les canaux RESTRICTED pour les utilisateurs non privilégiés.
@@ -148,6 +165,28 @@ export async function GET(_req: NextRequest) {
       if (!ch.isDirect) return true;
       return ch.members.some((m) => m.userId === userId);
     });
+
+    // ⭐ V4.66 — APERÇU COHÉRENT : si le dernier message d'un canal fait
+    // partie de ceux que l'utilisateur a supprimés POUR LUI, on le remplace
+    // par le prochain message qu'il a réellement le droit de voir (sinon
+    // la liste affiche un aperçu d'un message absent du fil).
+    const affectedChannels = visibleChannels.filter(
+      (ch) => ch.messages[0] && deletedForMeIds.has(ch.messages[0].id),
+    );
+    if (affectedChannels.length > 0) {
+      const notIn = Array.from(deletedForMeIds);
+      await Promise.all(
+        affectedChannels.map(async (ch) => {
+          const next = await db.message.findMany({
+            where: { channelId: ch.id, isDeleted: false, id: { notIn } },
+            orderBy: { createdAt: "desc" },
+            take: 1,
+            include: { user: { select: { id: true, name: true } } },
+          });
+          (ch as unknown as { messages: unknown[] }).messages = next;
+        }),
+      );
+    }
 
     // ⭐ V2.1 — Pré-charger le lastReadAt de l'utilisateur courant pour
     // tous les canaux dont il est membre, en une seule requête.

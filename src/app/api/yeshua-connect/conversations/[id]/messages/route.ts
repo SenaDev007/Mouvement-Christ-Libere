@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { auth } from "@/auth";
-import { ensureChannelIsDirectColumn, ensureChannelIsIntercessionColumn, ensureMessageTypeEnum, ensureUserBlockTable } from "@/lib/ensure-schema";
+import { ensureChannelIsDirectColumn, ensureChannelIsIntercessionColumn, ensureMessageTypeEnum, ensureMessageDeletionTable, ensureUserBlockTable } from "@/lib/ensure-schema";
 import { sendPushToUser } from "@/lib/push-notifications";
 
 /** Rôles pouvant modérer (et donc lire) tous les canaux même sans y être membre. */
@@ -59,6 +59,28 @@ export async function GET(
     // chaque lecture du canal, 6 scans/min constatés pour 3 lignes SENT)
     // réveillait la base Neon en continu. Fonctionnalité retirée à la
     // demande du pasteur — plus AUCUNE lecture de ScheduledMessage ici.
+
+    // ⭐ V4.66 — « SUPPRIMER POUR MOI » PERSISTÉ : les messages que
+    // l'utilisateur courant a retirés de son fil (table MessageDeletion,
+    // quel que soit leur auteur) sont EXCLUS de la réponse — sur tous ses
+    // appareils (web + mobile), contrairement à l'ancien masquage local
+    // (localStorage web uniquement). Best-effort : si la table n'est pas
+    // encore créée, on renvoie les messages comme avant.
+    await ensureMessageDeletionTable();
+    let deletedForMeIds: string[] = [];
+    try {
+      const rows = await db.$queryRawUnsafe<Array<{ messageId: string }>>(
+        `SELECT d."messageId"
+           FROM "MessageDeletion" d
+           JOIN "Message" m ON m."id" = d."messageId"
+          WHERE d."userId" = $1 AND m."channelId" = $2`,
+        userId,
+        id,
+      );
+      deletedForMeIds = rows.map((r) => r.messageId);
+    } catch (e) {
+      console.warn("[messages GET] MessageDeletion indisponible (non bloquant):", e instanceof Error ? e.message : e);
+    }
 
     // ⭐ V3.20 — Colonne isDirect lue ci-dessous : auto-réparation d'abord.
     await ensureChannelIsDirectColumn();
@@ -155,7 +177,7 @@ export async function GET(
         );
       }
       messages = await db.message.findMany({
-        where: { channelId: id, isDeleted: false },
+        where: { channelId: id, isDeleted: false, id: { notIn: deletedForMeIds } },
         orderBy: [{ createdAt: "asc" }, { id: "asc" }],
         cursor: { id: beforeMessageId },
         skip: 1,
@@ -174,7 +196,7 @@ export async function GET(
       // Chargement initial : `limit` messages les plus récents, puis inversion
       // pour obtenir un ordre oldest-first (cohérent avec le rendu du chat).
       const descMessages = await db.message.findMany({
-        where: { channelId: id, isDeleted: false },
+        where: { channelId: id, isDeleted: false, id: { notIn: deletedForMeIds } },
         orderBy: [{ createdAt: "desc" }, { id: "desc" }],
         take: limit,
         include: {

@@ -56,7 +56,7 @@ import {
   MessageCircle, AtSign, ChevronUp, ChevronRight, Copy, UploadCloud,
   PhoneOff, MicOff, VolumeX, Download, Film, VideoOff, EyeOff,
   Radio, Camera, PanelLeftOpen, PanelLeftClose, Shield, Crown, LifeBuoy,
-  Ban, MapPin, UserX, UserCheck, Clock, WifiOff,
+  Ban, MapPin, UserX, UserCheck, Clock, WifiOff, CheckSquare,
 } from "lucide-react";
 import { Room, RoomEvent, Track, RemoteAudioTrack } from "livekit-client";
 import { cn } from "@/lib/utils";
@@ -577,6 +577,15 @@ export function MessagingView() {
   const [hiddenForMe, setHiddenForMe] = useState<Set<string>>(new Set());
   const hiddenForMeRef = useRef<Set<string>>(new Set());
   useEffect(() => { hiddenForMeRef.current = hiddenForMe; }, [hiddenForMe]);
+  // ⭐ V4.66 — SÉLECTION MULTIPLE façon Telegram/WhatsApp : l'utilisateur
+  // entre en mode sélection (« Sélectionner les messages » dans le menu ⋮
+  // d'une bulle), tape sur les bulles pour les cocher (texte, audio,
+  // image, vidéo, document… TOUS les types), puis supprime l'ensemble
+  // « pour moi » ou « pour tous » en une action (POST /delete-bulk).
+  const [selectionMode, setSelectionMode] = useState(false);
+  const [selectedMsgIds, setSelectedMsgIds] = useState<Set<string>>(new Set());
+  // Popover « pour moi / pour tous » de la barre de sélection.
+  const [bulkDeleteMenuOpen, setBulkDeleteMenuOpen] = useState(false);
   // Pièces jointes EN ATTENTE (aperçu avant envoi, façon WhatsApp) :
   // le collage (Ctrl+V) et la sélection via « Joindre » ne partent PLUS
   // directement — l'utilisateur voit un aperçu + peut annuler / ajouter
@@ -1818,8 +1827,12 @@ export function MessagingView() {
         showToast("Erreur de suppression", "error");
       }
     } else {
-      // « Supprimer pour moi » : masquage local uniquement (persisté en
-      // localStorage par utilisateur — survit aux rechargements).
+      // ⭐ V4.66 — « Supprimer pour moi » : masquage PERSISTÉ SERVEUR
+      // (table MessageDeletion — le message ne revient plus au polling ni
+      // sur les autres appareils/web) + cache localStorage conservé pour
+      // l'affichage immédiat. S'applique À N'IMPORTE QUEL message (façon
+      // Telegram : je retire de MON fil un message de quelqu'un d'autre),
+      // sans toucher au message lui-même pour les autres membres.
       const next = new Set(hiddenForMe);
       next.add(msgId);
       setHiddenForMe(next);
@@ -1833,6 +1846,113 @@ export function MessagingView() {
         ...prev,
         [activeConvId]: (prev[activeConvId] || []).filter(m => m.id !== msgId),
       }));
+      // Synchronisation serveur (best-effort — l'UI a déjà retiré la bulle) :
+      // si l'appel échoue, le message REVIENDRA au prochain polling —
+      // d'où le toast d'erreur explicite.
+      fetch(api.url(`/api/yeshua-connect/messages/${msgId}/delete`), { method: "DELETE" })
+        .then(async (res) => {
+          if (!res.ok) {
+            const err = await res.json().catch(() => ({}));
+            showToast(err?.error || "Impossible de supprimer ce message", "error");
+          }
+        })
+        .catch(() => showToast("Erreur de suppression", "error"));
+    }
+  };
+
+  // ═══ ⭐ V4.66 — SÉLECTION MULTIPLE + SUPPRESSION EN LOT ═══
+  // Bascule une bulle dans le jeu coché (mode sélection actif).
+  const toggleMsgSelection = (msgId: string) => {
+    setSelectedMsgIds(prev => {
+      const next = new Set(prev);
+      if (next.has(msgId)) next.delete(msgId); else next.add(msgId);
+      return next;
+    });
+  };
+
+  /** Entre en mode sélection (menu ⋮ → « Sélectionner les messages »). */
+  const enterSelectionMode = (firstMsgId?: string) => {
+    setShowMsgMenu(null);
+    setShowActionsFor(null);
+    setDeleteMenuFor(null);
+    setSelectionMode(true);
+    setSelectedMsgIds(new Set(firstMsgId ? [firstMsgId] : []));
+  };
+
+  const exitSelectionMode = () => {
+    setSelectionMode(false);
+    setSelectedMsgIds(new Set());
+    setBulkDeleteMenuOpen(false);
+  };
+
+  // ⭐ V4.66 — changement de conversation → quitter la sélection (les ids
+  // cochés appartiennent à l'ancien fil ; on repart proprement).
+  useEffect(() => {
+    setSelectionMode(false);
+    setSelectedMsgIds(new Set());
+    setBulkDeleteMenuOpen(false);
+  }, [activeConvId]);
+
+  /**
+   * Suppression EN LOT des messages cochés (tous types : texte, audio,
+   * image, vidéo, document, verset, sondage…).
+   *  - forEveryone=false → « pour moi » : n'importe quel message cochable.
+   *  - forEveryone=true  → « pour tous » : le serveur autorise seulement
+   *    mes messages (ou rôle privilégié) — le reste est renvoyé en
+   *    deniedIds et reste affiché (comportement WhatsApp).
+   */
+  const handleBulkDelete = async (forEveryone: boolean) => {
+    if (!activeConvId || selectedMsgIds.size === 0) return;
+    setBulkDeleteMenuOpen(false);
+    const ids = Array.from(selectedMsgIds);
+    try {
+      const res = await fetch(api.url("/api/yeshua-connect/messages/delete-bulk"), {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ids, forEveryone }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        showToast(data?.error || "Impossible de supprimer les messages", "error");
+        return;
+      }
+      const deletedIds: string[] = Array.isArray(data.deletedIds) ? data.deletedIds : ids;
+      const deniedCount = ids.length - deletedIds.length;
+      setMessages(prev => ({
+        ...prev,
+        [activeConvId]: (prev[activeConvId] || []).filter(m => !deletedIds.includes(m.id)),
+      }));
+      setPinnedMessages(prev => {
+        const next = new Set(prev);
+        deletedIds.forEach(id => next.delete(id));
+        return next;
+      });
+      if (!forEveryone) {
+        // Cache local « masqué pour moi » (cohérence des autres sessions web).
+        const next = new Set(hiddenForMe);
+        deletedIds.forEach(id => next.add(id));
+        setHiddenForMe(next);
+        hiddenForMeRef.current = next;
+        try {
+          const key = `yc-hidden-${currentUserId}`;
+          const existing: string[] = JSON.parse(window.localStorage.getItem(key) || "[]");
+          window.localStorage.setItem(key, JSON.stringify(Array.from(new Set([...existing, ...deletedIds]))));
+        } catch { /* localStorage indisponible */ }
+      } else {
+        // Diffuser aux autres membres (1 événement par message — même
+        // forme que la suppression unitaire ; le polling couvre le reste).
+        deletedIds.forEach(id => emitSocket("message:deleted", { conversationId: activeConvId, messageId: id }));
+      }
+      showToast(
+        deniedCount > 0
+          ? `${deletedIds.length} supprimé(s) — ${deniedCount} réservé(s) à leur auteur`
+          : `${deletedIds.length} message(s) supprimé(s) ${forEveryone ? "pour tous" : "pour vous"}`,
+        "success",
+      );
+      exitSelectionMode();
+    } catch (e) {
+      console.error("delete-bulk:", e);
+      showToast("Erreur de suppression", "error");
     }
   };
 
@@ -4797,6 +4917,67 @@ export function MessagingView() {
           </div>
         )}
 
+        {/* ⭐ V4.66 — BARRE DE SÉLECTION MULTIPLE (façon Telegram/WhatsApp) :
+            compte les bulles cochées, « Tout sélectionner », puis supprime
+            l'ensemble « pour moi » ou « pour tous » (popover) en UNE action —
+            tous types de messages : texte, audio, image, vidéo, document,
+            verset, sondage… */}
+        {selectionMode && activeConv?.type !== "VOICE" && (
+          <div className="mx-3 lg:mx-5 mb-1 relative z-30">
+            <div className="flex items-center gap-2 bg-white rounded-2xl border border-[#C9A227]/35 shadow-lg px-3 py-2">
+              <button
+                onClick={exitSelectionMode}
+                className="p-1.5 rounded-lg hover:bg-[#8A8378]/10 text-[#1E0F2B] transition-colors"
+                title="Quitter la sélection"
+              >
+                <X className="w-4 h-4" />
+              </button>
+              <div className="flex-1 min-w-0">
+                <p className="text-xs font-bold text-[#1E0F2B] leading-tight">
+                  {selectedMsgIds.size} message{selectedMsgIds.size > 1 ? "s" : ""} sélectionné{selectedMsgIds.size > 1 ? "s" : ""}
+                </p>
+                <button
+                  onClick={() => setSelectedMsgIds(new Set(activeMessages.map(m => m.id)))}
+                  className="text-[11px] text-[#8C5FA8] hover:underline leading-tight"
+                >
+                  Tout sélectionner
+                </button>
+              </div>
+              <button
+                onClick={() => setBulkDeleteMenuOpen(prev => !prev)}
+                disabled={selectedMsgIds.size === 0}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-red-600/10 text-red-600 hover:bg-red-600/20 text-xs font-bold transition-colors disabled:opacity-40"
+                title="Supprimer les messages sélectionnés"
+              >
+                <Trash2 className="w-3.5 h-3.5" /> Supprimer
+              </button>
+              {bulkDeleteMenuOpen && selectedMsgIds.size > 0 && (
+                <>
+                  <div className="fixed inset-0 z-30" onClick={() => setBulkDeleteMenuOpen(false)} />
+                  <div className="absolute right-3 top-12 z-40 w-60 bg-white rounded-xl shadow-2xl border border-red-200 overflow-hidden">
+                    <p className="px-4 pt-3 pb-1.5 text-xs font-bold text-[#1E0F2B]">
+                      Supprimer {selectedMsgIds.size} message{selectedMsgIds.size > 1 ? "s" : ""} ?
+                    </p>
+                    <button onClick={() => handleBulkDelete(false)}
+                      className="w-full px-4 py-2.5 text-left text-xs font-medium flex items-center gap-2.5 text-[#1E0F2B] hover:bg-[#FAF6EF] transition-colors">
+                      <EyeOff className="w-3.5 h-3.5 text-[#8A8378]" /> Supprimer pour moi
+                    </button>
+                    <button onClick={() => handleBulkDelete(true)}
+                      className="w-full px-4 py-2.5 text-left text-xs font-medium flex items-center gap-2.5 text-red-600 hover:bg-red-50 transition-colors"
+                      title="Seulement vos messages (ou modération) — les autres restent affichés">
+                      <Trash2 className="w-3.5 h-3.5" /> Supprimer pour tous
+                    </button>
+                    <button onClick={() => setBulkDeleteMenuOpen(false)}
+                      className="w-full px-4 py-2 text-left text-xs text-[#8A8378] hover:bg-[#FAF6EF] border-t border-[#8A8378]/10 transition-colors">
+                      Annuler
+                    </button>
+                  </div>
+                </>
+              )}
+            </div>
+          </div>
+        )}
+
         {/* ⭐ V2.3 — CANAL VOCAL PERSISTANT (VOICE)
             Remplace complètement la zone messages + input du chat.
             L'utilisateur peut rejoindre/quitter le canal vocal à tout moment.
@@ -4971,6 +5152,24 @@ export function MessagingView() {
                         s'adapte à son contenu (w-fit, max 82% / 640px) — fini
                         l'espace vide à droite et les empilements désalignés. */}
                     <div className={cn("group relative flex items-end gap-2.5 w-full py-0.5", isMine ? "justify-end" : "justify-start")}>
+                      {/* ⭐ V4.66 — case de sélection (mode sélection actif) :
+                          même mécanique que Telegram — la case est cliquable,
+                          la bulle aussi (tap = cocher). */}
+                      {selectionMode && (
+                        <button
+                          type="button"
+                          onClick={(e) => { e.stopPropagation(); toggleMsgSelection(msg.id); }}
+                          className={cn(
+                            "w-5 h-5 rounded-full border flex items-center justify-center flex-shrink-0 self-center transition-colors",
+                            selectedMsgIds.has(msg.id)
+                              ? "bg-[#C9A227] border-[#C9A227]"
+                              : "bg-white border-[#8A8378]/50 hover:border-[#C9A227]"
+                          )}
+                          title={selectedMsgIds.has(msg.id) ? "Désélectionner" : "Sélectionner"}
+                        >
+                          {selectedMsgIds.has(msg.id) && <Check className="w-3 h-3 text-white" />}
+                        </button>
+                      )}
                       {/* ⭐ V2.8 — Avatar + nom de l'expéditeur sur CHAQUE
                           message des autres (photo réelle si disponible),
                           dans TOUS les types de conversation — y compris
@@ -5001,7 +5200,13 @@ export function MessagingView() {
                           </p>
                         )}
                         <div
-                          onClick={() => setShowActionsFor(prev => prev === msg.id ? null : msg.id)}
+                          onClick={() => {
+                            // ⭐ V4.66 — en mode sélection, un tap sur la
+                            // bulle COCHE/décoche (comme Telegram) au lieu
+                            // d'ouvrir la barre d'actions.
+                            if (selectionMode) { toggleMsgSelection(msg.id); return; }
+                            setShowActionsFor(prev => prev === msg.id ? null : msg.id);
+                          }}
                           style={{ backgroundColor: bubble.bg, color: bubble.text }}
                           className={cn(
                             // ⭐ V3.1 — Bulle à la couleur de l'expéditeur
@@ -5018,7 +5223,9 @@ export function MessagingView() {
                             // à gauche sous la sidebar »). max-w-full = plafond dur
                             // à la largeur du wrapper (82%/640px).
                             "w-fit min-w-0 max-w-full rounded-2xl px-3.5 py-2 shadow-sm cursor-pointer",
-                            isMine ? "rounded-br-md" : "rounded-bl-md"
+                            isMine ? "rounded-br-md" : "rounded-bl-md",
+                            // ⭐ V4.66 — liseré or sur les bulles cochées.
+                            selectedMsgIds.has(msg.id) && "ring-2 ring-[#C9A227] ring-offset-1"
                           )}>
                           {/* Reply quote — ⭐ V2.8 : couleurs adaptées à la bulle */}
                           {msg.replyTo && (
@@ -5206,12 +5413,22 @@ export function MessagingView() {
                                 className="w-full px-4 py-2 text-left text-xs font-medium flex items-center gap-2.5 text-[#1E0F2B] hover:bg-[#FAF6EF] transition-colors">
                                 <Forward className="w-3.5 h-3.5 text-[#8C5FA8]" /> Transférer
                               </button>
-                              {(isMine || canDeleteAny) && (
-                                <button onClick={() => { setDeleteMenuFor(msg.id); setShowMsgMenu(null); }}
-                                  className="w-full px-4 py-2 text-left text-xs font-medium flex items-center gap-2.5 text-red-600 hover:bg-red-50 border-t border-[#8A8378]/10 mt-1 transition-colors">
-                                  <Trash2 className="w-3.5 h-3.5" /> Supprimer…
-                                </button>
-                              )}
+                              {/* ⭐ V4.66 — « Supprimer… » PROPOSÉ SUR TOUT
+                                  MESSAGE : « pour moi » s'applique à
+                                  n'importe quel message (façon Telegram),
+                                  « pour tous » reste réservé à l'auteur/
+                                  modérateur (condition dans le popover). */}
+                              <button onClick={() => { setDeleteMenuFor(msg.id); setShowMsgMenu(null); }}
+                                className="w-full px-4 py-2 text-left text-xs font-medium flex items-center gap-2.5 text-red-600 hover:bg-red-50 border-t border-[#8A8378]/10 mt-1 transition-colors">
+                                <Trash2 className="w-3.5 h-3.5" /> Supprimer…
+                              </button>
+                              {/* ⭐ V4.66 — SÉLECTION MULTIPLE : entre en mode
+                                  cochage des bulles, puis suppression en lot
+                                  (pour moi / pour tous) dans la barre du haut. */}
+                              <button onClick={() => enterSelectionMode(msg.id)}
+                                className="w-full px-4 py-2 text-left text-xs font-medium flex items-center gap-2.5 text-[#1E0F2B] hover:bg-[#FAF6EF] transition-colors">
+                                <CheckSquare className="w-3.5 h-3.5 text-[#8C5FA8]" /> Sélectionner les messages
+                              </button>
                             </div>
                           </>
                         )}

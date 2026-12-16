@@ -178,16 +178,26 @@ export async function POST(req: NextRequest) {
       console.warn("[live/start] Persistance ingest Tier C impossible (non bloquant) :", ingestErr instanceof Error ? ingestErr.message : ingestErr);
     }
 
-    // Nettoyer les messages de chat du live précédent
-    await db.liveChatMessage.deleteMany({
-      where: { liveId },
-    });
-
-    // Réinitialiser le compteur de viewers
-    await db.liveViewer.updateMany({
-      where: { liveId, isActive: true },
-      data: { isActive: false, leftAt: new Date() },
-    });
+    // Nettoyer les messages de chat du live précédent + réinitialiser le
+    // compteur de viewers — ⭐ V4.66 : étapes NON CRITIQUES enveloppées :
+    // un échec ici (instance froide, table momentanément indisponible)
+    // faisait échouer TOUT le démarrage en 500 « Erreur lors du démarrage
+    // du live » ALORS QUE le statut LIVE était déjà posé en base — le
+    // studio affichait un message d'erreur à chaque lancement.
+    try {
+      await db.liveChatMessage.deleteMany({
+        where: { liveId },
+      });
+      await db.liveViewer.updateMany({
+        where: { liveId, isActive: true },
+        data: { isActive: false, leftAt: new Date() },
+      });
+    } catch (cleanErr) {
+      console.warn(
+        "[live/start] Nettoyage chat/viewers impossible (non bloquant) :",
+        cleanErr instanceof Error ? cleanErr.message : cleanErr,
+      );
+    }
 
     // ─── Multistreaming RTMP ───
     // NOTE : L'egress RTMP est démarré par /api/live/[id]/egress APRES que le studio

@@ -663,10 +663,15 @@ export function LiveStudioClient({
     let lastError = "erreur inconnue";
     for (let attempt = 0; attempt < 3; attempt++) {
       // 1. Bundle serveur (fournisseur arbitré, tokens 100 % serveur)
+      // ⭐ V4.66 — timeout 30 s (défaut 8 s) : la route interroge la table
+      // LiveMediaProvider + la santé des fournisseurs en base ; Neon froid
+      // + LiveKit Cloud lents → « Diffusion impossible: API fetch timeout
+      // 8000 ms » à chaque lancement alors que le serveur fonctionnait.
       const res = await apiFetch(`/api/live/${liveId}/stream`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ role: "publisher" }),
+        timeoutMs: 30_000,
       });
       if (!res.ok) {
         const err = await res.json().catch(() => ({}));
@@ -806,6 +811,7 @@ export function LiveStudioClient({
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ action: "failover", from: provider }),
+            timeoutMs: 30_000,
           });
           const data = await failoverRes.json().catch(() => ({}));
           if (!data.provider) break; // chaîne épuisée → OBS
@@ -936,11 +942,28 @@ export function LiveStudioClient({
       //     indisponible. ───
       let startedAtIso: string | null = null;
       try {
-        const startRes = await apiFetch("/api/live/start", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ liveId }),
-        });
+        // ⭐ V4.66 — le démarrage crée le broadcast YouTube (2 allers-retours
+        // vers l'API YouTube) et peut réveiller la base Neon : le DÉPASSEMENT
+        // des 8 s du timeout par défaut d'apiFetch faisait afficher
+        // « Attention: l'API start a échoué, mais le studio continue » à
+        // CHAQUE lancement, alors que le serveur finissait son travail
+        // (même anomalie que /stop, corrigée en V3.33 par un timeout relevé).
+        // Timeout 30 s + une relance : la route est IDEMPOTENTE
+        // (« Le live est déjà en cours » est déjà traité comme un succès).
+        const demarrerUneFois = () =>
+          apiFetch("/api/live/start", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ liveId }),
+            timeoutMs: 30_000,
+          });
+        let startRes: Response;
+        try {
+          startRes = await demarrerUneFois();
+        } catch (timeoutErr) {
+          console.warn("[studio] /api/live/start 1er essai échoué (timeout/réseau), relance…", timeoutErr);
+          startRes = await demarrerUneFois();
+        }
         // ⭐ V3.26 — startedAt renvoyé par la route (ancrage minuterie).
         const startData = await startRes.json().catch(() => ({}));
         if (!startRes.ok) {
@@ -957,7 +980,11 @@ export function LiveStudioClient({
         if (startData.startedAt) startedAtIso = startData.startedAt;
       } catch (err) {
         console.error("[studio] /api/live/start failed (continuing anyway):", err);
-        setError("Attention: l'API start a échoué, mais le studio continue.");
+        // ⭐ V4.66 — la raison RÉELLE est affichée (plus de message générique
+        // sans cause) — diagnostic immédiat pour l'administrateur.
+        setError(
+          `Attention: démarrage API échoué (${err instanceof Error ? err.message : "erreur"}) — le studio continue.`,
+        );
       }
 
       // ─── 5. STABILISATION FINALE (⭐ V3.26) : maintenant (et seulement

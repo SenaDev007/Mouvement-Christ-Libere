@@ -2325,3 +2325,65 @@ export function ensureTiktokMp4UrlColumn(): Promise<void> {
   }
   return inflightTiktokMp4Url;
 }
+
+// ─────────────────────────────────────────────────────────────────────
+// ⭐ V4.66 — MessageDeletion : « supprimer pour moi » PERSISTÉ SERVEUR
+// ─────────────────────────────────────────────────────────────────────
+
+let messageDeletionOk = false;
+let inflightMessageDeletion: Promise<void> | null = null;
+
+/**
+ * S'assure que la table `MessageDeletion` existe.
+ *
+ * Contexte V4.66 : la « Supprimer pour moi » façon WhatsApp/Telegram était
+ * un masquage LOCAL (localStorage côté web, rien côté mobile) — jamais
+ * synchronisée entre appareils, et refusée (403) sur les messages des
+ * autres côté mobile. Désormais chaque utilisateur peut cacher UN message
+ * POUR LUI SEUL, quel que soit son auteur, sur tous ses appareils :
+ * la table relie (messageId, userId) sans toucher au message lui-même
+ * (les autres membres continuent de le voir).
+ *
+ * Table « volante » écrite/lue en SQL brut (le client Prisma n'a pas
+ * besoin de la connaître) — même pattern que UserBlock / CallSignal :
+ *   - DELETE /api/yeshua-connect/messages/:id           → INSERT pour moi
+ *   - POST /api/yeshua-connect/messages/delete-bulk      → INSERT multiple
+ *   - GET  /api/yeshua-connect/conversations/:id/messages → NOT IN filtré
+ *
+ * Mêmes garanties que les autres helpers : idempotent (IF NOT EXISTS),
+ * mémoïsé, concurrentiel (un seul DDL en vol), échec purement loggué.
+ */
+export function ensureMessageDeletionTable(): Promise<void> {
+  if (messageDeletionOk) return Promise.resolve();
+  if (!inflightMessageDeletion) {
+    inflightMessageDeletion = (async () => {
+      await db.$executeRawUnsafe(
+        `CREATE TABLE IF NOT EXISTS "MessageDeletion" (
+           "messageId" TEXT NOT NULL,
+           "userId"    TEXT NOT NULL,
+           "createdAt" TIMESTAMP NOT NULL DEFAULT now()
+         )`
+      );
+      await db.$executeRawUnsafe(
+        'CREATE UNIQUE INDEX IF NOT EXISTS "MessageDeletion_messageId_userId_key" ON "MessageDeletion"("messageId", "userId")'
+      );
+      await db.$executeRawUnsafe(
+        'CREATE INDEX IF NOT EXISTS "MessageDeletion_userId_idx" ON "MessageDeletion"("userId")'
+      );
+    })()
+      .then(() => {
+        messageDeletionOk = true;
+        console.log("[ensure-schema] V4.66 : table MessageDeletion vérifiée/créée ✓");
+      })
+      .catch((e: unknown) => {
+        console.error(
+          "[ensure-schema] CREATE TABLE MessageDeletion impossible :",
+          e instanceof Error ? e.message : e
+        );
+      })
+      .finally(() => {
+        inflightMessageDeletion = null;
+      });
+  }
+  return inflightMessageDeletion;
+}

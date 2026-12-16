@@ -19,19 +19,37 @@ export function LiveQuickActions({ liveId, status }: LiveQuickActionsProps) {
   const handleStart = async () => {
     setLoading(true);
     setError("");
-    try {
-      const res = await apiFetch("/api/live/start", {
+    // ⭐ V4.66 — DÉMARRAGE DANS LA LISTE : même correctif que le studio.
+    // La création du broadcast YouTube (2 allers-retours API YouTube) +
+    // le réveil de la base Neon dépassaient les 8 s du timeout par défaut
+    // d'apiFetch → échec silencieux (l'erreur était en sr-only, la page
+    // ne se rechargeait pas, le bouton semblait « mort »). Timeout 30 s
+    // + une relance (la route est idempotente) + erreur VISIBLE + alerte
+    // explicite avec la vraie raison du serveur.
+    const demarrerUneFois = () =>
+      apiFetch("/api/live/start", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ liveId }),
+        timeoutMs: 30_000,
       });
+    try {
+      let res: Response;
+      try {
+        res = await demarrerUneFois();
+      } catch {
+        // timeout/réseau → une relance (idempotent côté serveur)
+        res = await demarrerUneFois();
+      }
       if (!res.ok) {
         const data = await res.json();
         throw new Error(data.error || "Erreur");
       }
       window.location.reload();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Erreur");
+      const msg = err instanceof Error ? err.message : "Erreur";
+      setError(msg);
+      window.alert(`Démarrage du live impossible : ${msg}`);
       setLoading(false);
     }
   };
