@@ -12,6 +12,7 @@
  */
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { portePollOuverte, surRetourVisible } from "@/lib/poll-porte";
 import Link from "next/link";
 import { Bell, CheckCheck, Loader2 } from "lucide-react";
 
@@ -65,8 +66,15 @@ export function ClocheNotifications({
 
   useEffect(() => {
     charger();
-    const t = setInterval(charger, 60_000);
-    return () => clearInterval(t);
+    // ⭐ V4.68 — PORTE DE VISIBILITÉ : onglet caché → ZÉRO requête (Neon dort).
+    const t = setInterval(() => {
+      if (portePollOuverte()) void charger();
+    }, 60_000);
+    const porte = surRetourVisible(() => void charger());
+    return () => {
+      clearInterval(t);
+      porte();
+    };
   }, [charger]);
 
   // Fermeture au clic extérieur.

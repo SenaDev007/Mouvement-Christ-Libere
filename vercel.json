@@ -76,7 +76,7 @@
     },
     {
       "path": "/api/cron/backfill-miniatures-tiktok",
-      "schedule": "17 3 * * *"
+      "schedule": "47 10 * * *"
     },
     {
       "path": "/api/cron/sync-youtube",
@@ -92,7 +92,7 @@
     },
     {
       "path": "/api/cron/programmer-live-hebdo",
-      "schedule": "37 5 * * *"
+      "schedule": "43 10 * * *"
     }
   ]
 }

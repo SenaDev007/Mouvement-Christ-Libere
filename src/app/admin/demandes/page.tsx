@@ -21,6 +21,7 @@
  */
 
 import { useCallback, useEffect, useState } from "react";
+import { portePollOuverte } from "@/lib/poll-porte";
 import {
   Inbox,
   Loader2,
@@ -119,8 +120,11 @@ export default function AdminDemandesPage() {
   }, [charger]);
 
   // Léger rafraîchissement (de nouvelles demandes transmises arrivent).
+  // ⭐ V4.68 — PORTE DE VISIBILITÉ : onglet caché → ZÉRO requête (Neon dort).
   useEffect(() => {
-    const t = setInterval(charger, 60_000);
+    const t = setInterval(() => {
+      if (portePollOuverte()) void charger();
+    }, 60_000);
     return () => clearInterval(t);
   }, [charger]);
 

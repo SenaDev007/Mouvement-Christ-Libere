@@ -32,7 +32,8 @@ import { annoncerLiveProgramme } from "@/lib/live-announcement-relay";
  *
  * Sécurité : autoriserCron (Bearer Vercel Cron ou X-Cron-Secret) — même
  * garde que les autres crons. Planification : vercel.json → quotidien
- * 05:37 UTC (le live du mercredi suivant est ainsi créé 6 jours à
+ * 10:43 UTC (V4.68 — audit sommeil : regroupé dans la fenêtre diurne des
+ * crons ; anciennement 05:37) (le live du mercredi suivant est ainsi créé 6 jours à
  * l'avance ; le créneau déjà couvert → no-op idempotent).
  */
 export const runtime = "nodejs";

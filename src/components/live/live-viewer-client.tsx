@@ -1,6 +1,7 @@
 "use client";
 
 import { apiFetch } from "@/lib/api-client";
+import { portePollOuverte, surRetourVisible } from "@/lib/poll-porte";
 import { useState, useEffect, useRef } from "react";
 import { Room, RoomEvent, Track } from "livekit-client";
 import { useSession } from "next-auth/react";
@@ -268,9 +269,17 @@ export function LiveViewerClient({ live }: LiveViewerClientProps) {
     checkStatus();
     // ⭐ V2.9 : 10 s pendant le direct (arrêt détecté en < 10 s), 3 s pour
     // les lives YouTube (pause réactive), 30 s en attente de démarrage.
+    // ⭐ V4.68 — PORTE DE VISIBILITÉ : onglet caché → ZÉRO requête (Neon
+    // dort) ; retour au premier plan → vérification immédiate.
     const intervalMs = isLive ? (isYoutubeLive ? 3000 : 10000) : 30000;
-    const interval = setInterval(checkStatus, intervalMs);
-    return () => clearInterval(interval);
+    const interval = setInterval(() => {
+      if (portePollOuverte()) void checkStatus();
+    }, intervalMs);
+    const porte = surRetourVisible(() => void checkStatus());
+    return () => {
+      clearInterval(interval);
+      porte();
+    };
   }, [live.status, live.id, liveYoutubeUrl, isLive, liveStartedAt]);
 
   // Compteur viewers réel depuis l'API
@@ -284,7 +293,11 @@ export function LiveViewerClient({ live }: LiveViewerClientProps) {
       } catch {}
     };
     fetchViewers();
-    const interval = setInterval(fetchViewers, 5000);
+    // ⭐ V4.68 — PORTE DE VISIBILITÉ : onglet caché → ZÉRO requête (Neon
+    // dort) — l'onglet caché n'est plus compté comme présent (fenêtre 90 s).
+    const interval = setInterval(() => {
+      if (portePollOuverte()) void fetchViewers();
+    }, 5000);
     return () => clearInterval(interval);
   }, [isLive, live.id]);
 
@@ -345,7 +358,13 @@ export function LiveViewerClient({ live }: LiveViewerClientProps) {
     };
     postPresence();
     // ⭐ V2.9 — Heartbeat de présence (25 s < fenêtre serveur de 90 s)
-    const heartbeat = setInterval(postPresence, 25000);
+    // ⭐ V4.68 — PORTE DE VISIBILITÉ : onglet caché → ZÉRO heartbeat (la
+    // présence expire naturellement = le viewer caché n'est plus compté) ;
+    // retour au premier plan → présence ré-enregistrée immédiatement.
+    const heartbeat = setInterval(() => {
+      if (portePollOuverte()) postPresence();
+    }, 25000);
+    const portePresence = surRetourVisible(postPresence);
 
     // Déconnexion à la fermeture de la page (sendBeacon)
     const handleBeforeUnload = () => {
@@ -355,6 +374,7 @@ export function LiveViewerClient({ live }: LiveViewerClientProps) {
 
     return () => {
       clearInterval(heartbeat);
+      portePresence();
       window.removeEventListener("beforeunload", handleBeforeUnload);
       // Marquer comme inactif (leave)
       apiFetch(`/api/live/${live.id}/viewers?memberId=${encodeURIComponent(memberId)}`, { method: "DELETE" }).catch(() => {});
@@ -766,11 +786,17 @@ export function LiveViewerClient({ live }: LiveViewerClientProps) {
 
     // Polling de bascule : si le studio change de fournisseur (LiveKit →
     // Agora → Daily), TOUS les viewers suivent automatiquement (≤ 12 s).
-    pollTimer = setInterval(fetchAndApply, 12000);
+    // ⭐ V4.68 — PORTE DE VISIBILITÉ : onglet caché → ZÉRO requête (Neon
+    // dort) ; retour au premier plan → resynchronisation immédiate.
+    pollTimer = setInterval(() => {
+      if (portePollOuverte()) void fetchAndApply();
+    }, 12000);
+    const porteFlux = surRetourVisible(() => void fetchAndApply());
 
     return () => {
       cancelled = true;
       if (pollTimer) clearInterval(pollTimer);
+      porteFlux();
       // (H1) Retirer tous les éléments <audio> du DOM au nettoyage
       for (const el of attachedAudioEls) {
         try { el.pause(); } catch {}

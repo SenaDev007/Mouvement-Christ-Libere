@@ -20,7 +20,10 @@ import { backfillMiniaturesTiktok } from "@/lib/tiktok-miniature";
  *
  * Sécurité : Authorization Bearer (Vercel Cron) OU X-Cron-Secret (manuel)
  * — même garde que les autres crons (autoriserCron).
- * Planification : vercel.json → tous les jours à 03:17 UTC.
+ * Planification : vercel.json → tous les jours à 10:47 UTC (V4.68 — audit
+ * sommeil : sortie du créneau nocturne 03:17 pour regrouper tous les crons
+ * quotidiens dans la fenêtre 09:00–10:47 — la base Neon ne se réveille plus
+ * la nuit quand personne ne l'utilise).
  */
 
 export const runtime = "nodejs";

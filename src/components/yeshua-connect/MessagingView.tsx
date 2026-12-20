@@ -71,6 +71,7 @@ import {
 import { getYeshuaWatermarkStyle } from "./YeshuaWatermark";
 import { ProfileSettingsModal } from "./ProfileSettingsModal";
 import { api } from "@/lib/api-client";
+import { portePollOuverte, surRetourVisible } from "@/lib/poll-porte";
 import { flagFromCountryCode } from "@/lib/data/flags";
 import { COUNTRIES } from "@/lib/data/countries";
 import { useChatSocket } from "@/hooks/use-chat-socket";
@@ -4010,8 +4011,14 @@ export function MessagingView() {
         .catch(() => {});
     };
     check();
-    const interval = setInterval(check, 10000);
-    return () => { cancelled = true; clearInterval(interval); };
+    // ⭐ V4.68 — PORTE DE VISIBILITÉ : onglet caché → ZÉRO requête (Neon
+    // dort). Les connectés au canal reçoivent le direct via RoomMetadataChanged
+    // (LiveKit) ; au retour au premier plan → rafraîchissement immédiat.
+    const interval = setInterval(() => {
+      if (portePollOuverte()) check();
+    }, 10000);
+    const porte = surRetourVisible(check);
+    return () => { cancelled = true; clearInterval(interval); porte(); };
   }, []);
 
   // ⭐ V3.1 — APPELS ENTRANTS : polling 3 s (le temps réel sans Socket.io
@@ -4047,8 +4054,15 @@ export function MessagingView() {
       } catch { /* réseau — prochaine tentative dans 3 s */ }
     };
     tick();
-    const interval = setInterval(tick, 3000);
-    return () => { cancelled = true; clearInterval(interval); };
+    // ⭐ V4.68 — PORTE DE VISIBILITÉ : onglet caché → ZÉRO requête (Neon
+    // dort) — cohérent avec le mobile (appel entrant en fond = voie PUSH).
+    // Le navigateur bride de toute façon les timers cachés à ~1/min. Retour
+    // au premier plan → détection immédiate.
+    const interval = setInterval(() => {
+      if (portePollOuverte()) void tick();
+    }, 3000);
+    const porte = surRetourVisible(() => void tick());
+    return () => { cancelled = true; clearInterval(interval); porte(); };
   }, [session?.user?.id, callState, incomingCall]);
 
   // ⭐ V2.3 — Cleanup LiveKit au unmount du composant (évite les fuites de
@@ -4224,7 +4238,9 @@ export function MessagingView() {
   // Corrige « lorsqu'on veut switcher vers audio, ça ne marche pas ».
   useEffect(() => {
     if (!activeConvId || activeConv?.type !== "VOICE" || !voiceChannelConnected) return;
+    // ⭐ V4.68 — PORTE DE VISIBILITÉ : onglet caché → ZÉRO requête (Neon dort).
     const interval = setInterval(() => {
+      if (!portePollOuverte()) return;
       fetch(api.url(`/api/yeshua-connect/conversations/${activeConvId}/voice-mode`), { cache: "no-store" })
         .then(r => (r.ok ? r.json() : null))
         .then(data => {

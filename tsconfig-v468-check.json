@@ -1,0 +1,27 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "incremental": false
+  },
+  "include": [
+    "next-env.d.ts",
+    "src/lib/poll-porte.ts",
+    "src/components/site/live-announcement-bar.tsx",
+    "src/components/site/auto-refresh.tsx",
+    "src/components/live/upcoming-live-float.tsx",
+    "src/components/live/live-viewer-client.tsx",
+    "src/components/live/live-chat.tsx",
+    "src/components/videos/videos-view.tsx",
+    "src/components/adoration/adoration-view.tsx",
+    "src/components/staff-space/notifications.tsx",
+    "src/components/staff-space/secretariat-layout-client.tsx",
+    "src/app/admin/demandes/page.tsx",
+    "src/components/yeshua-connect/MessagingView.tsx",
+    "src/components/yeshua-connect/ShofarNotifier.tsx",
+    "src/app/api/live/upcoming/route.ts"
+  ],
+  "exclude": [
+    "node_modules",
+    "**/node_modules"
+  ]
+}

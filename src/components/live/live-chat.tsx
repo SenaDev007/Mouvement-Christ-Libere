@@ -1,6 +1,7 @@
 "use client";
 
 import { apiFetch } from "@/lib/api-client";
+import { portePollOuverte, surRetourVisible } from "@/lib/poll-porte";
 import { useState, useEffect, useRef, useCallback } from "react";
 import {
   Send, MessageCircle, Users, X, ChevronDown, Pin, Heart,
@@ -229,8 +230,16 @@ export function LiveChat({ liveId, isLive, nomSession = null }: LiveChatProps) {
   useEffect(() => {
     if (!isLive) return;
     fetchMessages();
-    const interval = setInterval(fetchMessages, CHAT_POLL_INTERVAL);
-    return () => clearInterval(interval);
+    // ⭐ V4.68 — PORTE DE VISIBILITÉ : onglet caché → ZÉRO requête (Neon
+    // dort) ; retour au premier plan → rattrapage immédiat du chat.
+    const interval = setInterval(() => {
+      if (portePollOuverte()) void fetchMessages();
+    }, CHAT_POLL_INTERVAL);
+    const porte = surRetourVisible(() => void fetchMessages());
+    return () => {
+      clearInterval(interval);
+      porte();
+    };
   }, [isLive, fetchMessages]);
 
   // Compteur viewers réel depuis l'API
@@ -244,7 +253,10 @@ export function LiveChat({ liveId, isLive, nomSession = null }: LiveChatProps) {
       } catch {}
     };
     fetchViewers();
-    const interval = setInterval(fetchViewers, 5000);
+    // ⭐ V4.68 — PORTE DE VISIBILITÉ : onglet caché → ZÉRO requête (Neon dort).
+    const interval = setInterval(() => {
+      if (portePollOuverte()) void fetchViewers();
+    }, 5000);
     return () => clearInterval(interval);
   }, [isLive, liveId]);
 

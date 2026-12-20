@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { portePollOuverte } from "@/lib/poll-porte";
 import { SpaceShell, type SectionNav } from "@/components/staff-space/space-shell";
 import { ClocheNotifications } from "@/components/staff-space/notifications";
 import { LayoutDashboard, Inbox, Megaphone, FileText, ShieldCheck, Mail, Mountain } from "lucide-react";
@@ -61,7 +62,10 @@ function useBadges(): { demandes: string | null; retraites: string | null } {
     };
 
     interroger();
-    const minuteur = setInterval(interroger, 60_000);
+    // ⭐ V4.68 — PORTE DE VISIBILITÉ : onglet caché → ZÉRO requête (Neon dort).
+    const minuteur = setInterval(() => {
+      if (portePollOuverte()) void interroger();
+    }, 60_000);
     return () => {
       annule = true;
       clearInterval(minuteur);

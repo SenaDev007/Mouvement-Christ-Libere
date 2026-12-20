@@ -28,6 +28,7 @@
  */
 
 import { apiFetch } from "@/lib/api-client";
+import { portePollOuverte, surRetourVisible } from "@/lib/poll-porte";
 import { useState, useMemo, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { motion } from "framer-motion";
@@ -130,8 +131,15 @@ export function AdorationView({ hero, photos }: { hero: HeroConfig; photos: Phot
     };
     fetchMedias();
     // Auto-refresh 60 s (nouveaux chants publiés par Afrika au back-office).
-    const interval = setInterval(fetchMedias, 60000);
-    return () => clearInterval(interval);
+    // ⭐ V4.68 — PORTE DE VISIBILITÉ : onglet caché → ZÉRO requête (Neon dort).
+    const interval = setInterval(() => {
+      if (portePollOuverte()) void fetchMedias();
+    }, 60000);
+    const porte = surRetourVisible(() => void fetchMedias());
+    return () => {
+      clearInterval(interval);
+      porte();
+    };
   }, []);
 
   // ─── ⭐ V3.79 — LIEN PROFOND ?v=<id> (URLs de partage) ───

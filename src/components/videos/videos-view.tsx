@@ -1,6 +1,7 @@
 "use client";
 
 import { apiFetch } from "@/lib/api-client";
+import { portePollOuverte, surRetourVisible } from "@/lib/poll-porte";
 import { useState, useMemo, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { motion } from "framer-motion";
@@ -155,8 +156,15 @@ export function VideosView({ hero, photos }: { hero: HeroConfig; photos: PhotosS
     };
     fetchVideos();
     // Auto-refresh toutes les 30 secondes pour capter les nouveaux replays
-    const interval = setInterval(fetchVideos, 60000); // 60s au lieu de 30s (réduit charge DB)
-    return () => clearInterval(interval);
+    // ⭐ V4.68 — PORTE DE VISIBILITÉ : onglet caché → ZÉRO requête (Neon dort).
+    const interval = setInterval(() => {
+      if (portePollOuverte()) void fetchVideos();
+    }, 60000);
+    const porte = surRetourVisible(() => void fetchVideos());
+    return () => {
+      clearInterval(interval);
+      porte();
+    };
   }, []);
 
   const filteredVideos = useMemo(() => {

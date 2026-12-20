@@ -1,6 +1,7 @@
 "use client";
 
 import { fetchUpcomingLives, type UpcomingLiveItem } from "@/lib/live-upcoming";
+import { portePollOuverte, surRetourVisible } from "@/lib/poll-porte";
 import Image from "next/image";
 import { useState, useEffect, useCallback } from "react";
 import Link from "next/link";
@@ -34,8 +35,16 @@ export function UpcomingLiveFloat() {
 
   useEffect(() => {
     fetchUpcoming();
-    const interval = setInterval(fetchUpcoming, 30000);
-    return () => clearInterval(interval);
+    // ⭐ V4.68 — PORTE DE VISIBILITÉ : onglet caché → ZÉRO requête (Neon
+    // dort) ; retour au premier plan → rafraîchissement immédiat.
+    const interval = setInterval(() => {
+      if (portePollOuverte()) void fetchUpcoming();
+    }, 30000);
+    const porte = surRetourVisible(() => void fetchUpcoming());
+    return () => {
+      clearInterval(interval);
+      porte();
+    };
   }, [fetchUpcoming]);
 
   // Auto-rotate carousel every 5 seconds if multiple lives — PAUSE au survol

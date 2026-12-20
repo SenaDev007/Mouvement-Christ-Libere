@@ -1,6 +1,7 @@
 "use client";
 
 import { fetchUpcomingLives, type UpcomingLiveItem } from "@/lib/live-upcoming";
+import { portePollOuverte, surRetourVisible } from "@/lib/poll-porte";
 import { useState, useEffect, useRef } from "react";
 import { ChevronRight, Clock, Radio } from "lucide-react";
 import Link from "next/link";
@@ -64,8 +65,17 @@ export function LiveAnnouncementBar() {
       } catch {}
     };
     fetchLives();
-    const interval = setInterval(fetchLives, 60000);
-    return () => clearInterval(interval);
+    // ⭐ V4.68 — PORTE DE VISIBILITÉ : onglet caché → tick silencieux, ZÉRO
+    // requête (Neon doit dormir quand personne n'utilise le site). Retour au
+    // premier plan → rafraîchissement immédiat.
+    const interval = setInterval(() => {
+      if (portePollOuverte()) void fetchLives();
+    }, 60000);
+    const porte = surRetourVisible(() => void fetchLives());
+    return () => {
+      clearInterval(interval);
+      porte();
+    };
   }, []);
 
   // Auto-rotate between lives every 4 seconds — PAUSE au survol

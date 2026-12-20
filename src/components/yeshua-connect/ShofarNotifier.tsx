@@ -30,6 +30,7 @@ import { Sunset, X, CalendarDays, Volume2, VolumeX } from "lucide-react";
 import type { EvenementShofar, JalonNotification } from "@/lib/calendrier/evenements-shofar";
 import { armerAudioShofar, jouerAnnonceShofar, arreterShofar } from "@/lib/shofar/shofar-audio";
 import { lireSonnerieMuette, basculerSonnerieMuette } from "@/lib/sonnerie-muette";
+import { portePollOuverte } from "@/lib/poll-porte";
 
 // ─── Préférences partagées (workspace calendrier ↔ notifier) ─────────────
 
@@ -292,15 +293,25 @@ export function ShofarNotifier({ onOpenCalendar }: ShofarNotifierProps) {
     };
     void charger();
 
-    // Boucle de vérification (30 s) + au retour d'onglet
+    // Boucle de vérification (30 s) — 100 % LOCALE (aucun réseau) : pas de
+    // porte nécessaire.
     const timer = setInterval(verifier, INTERVAL_MS);
     const onVisible = () => {
-      if (document.visibilityState === "visible") verifier();
+      if (document.visibilityState === "visible") {
+        verifier();
+        // ⭐ V4.68 — PORTE DE VISIBILITÉ : le rechargement réseau (30 min)
+        // ne s'exécute qu'onglet VISIBLE — onglet caché → ZÉRO requête
+        // (Neon dort) ; au retour au premier plan → rechargement immédiat.
+        if (portePollOuverte()) void charger();
+      }
     };
     document.addEventListener("visibilitychange", onVisible);
 
     // Rechargement des événements toutes les 30 min (roulement des Shabbats)
-    const timerRecharge = setInterval(() => void charger(), 30 * 60 * 1000);
+    // ⭐ V4.68 — uniquement onglet visible.
+    const timerRecharge = setInterval(() => {
+      if (portePollOuverte()) void charger();
+    }, 30 * 60 * 1000);
 
     return () => {
       annule = true;
