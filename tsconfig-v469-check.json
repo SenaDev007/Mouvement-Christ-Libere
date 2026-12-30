@@ -1,0 +1,18 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "incremental": false
+  },
+  "include": [
+    "next-env.d.ts",
+    "src/lib/contacts-whatsapp-site.ts",
+    "src/lib/contacts-don-partages.ts",
+    "src/components/site/icone-whatsapp.tsx",
+    "src/components/site/widget-whatsapp.tsx",
+    "src/components/site/layout-shell.tsx"
+  ],
+  "exclude": [
+    "node_modules",
+    "**/node_modules"
+  ]
+}

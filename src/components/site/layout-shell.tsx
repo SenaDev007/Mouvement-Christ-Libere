@@ -3,6 +3,9 @@
 import { usePathname } from "next/navigation";
 import { ContextualNav } from "@/components/ui/navigation-menu-4";
 import { ConditionalFooter } from "@/components/site/conditional-footer";
+// ⭐ V4.69 — Widget WhatsApp public (bouton flottant coin droit + panneau
+// de choix du correspondant : Sœur Afrika / Pasteur KONGO → wa.me).
+import { WidgetWhatsApp } from "@/components/site/widget-whatsapp";
 import { LiveAnnouncementBar } from "@/components/site/live-announcement-bar";
 import { UpcomingLiveFloat } from "@/components/live/upcoming-live-float";
 // ⭐ V4.59 — PUSH WEB RESTAURÉ (service worker minimal /sw-push.js) :
@@ -33,6 +36,12 @@ const isAppRoute = (pathname: string | null | undefined) =>
 // Routes où le footer est masqué mais la navbar reste visible
 const NO_FOOTER_ROUTES = ["/live/", "/yeshua-connect"];
 
+// ⭐ V4.69 — Widget WhatsApp : mêmes pages immersives SANS widget — le
+// lecteur live plein écran et la messagerie Yeshua Connect possèdent
+// leurs propres éléments en bas d'écran ; partout ailleurs sur le site
+// public, le bouton flottant WhatsApp reste accessible.
+const NO_WIDGET_ROUTES = ["/live/", "/yeshua-connect"];
+
 // Routes où la barre d'annonce live ne doit pas s'afficher
 // ⭐ V3.66 — idem espaces staff (ceinture + bretelles : même si HIDDEN_ROUTES
 // les couvre déjà, le garde reste explicite).
@@ -46,6 +55,8 @@ export function LayoutShell({ children }: { children: React.ReactNode }) {
     isAppRoute(pathname) ||
     HIDDEN_ROUTES.some((route) => pathname?.startsWith(route));
   const showFooter = !NO_FOOTER_ROUTES.some((route) => pathname?.startsWith(route));
+  // ⭐ V4.69 — widget WhatsApp visible sur tout le site public sauf pages immersives.
+  const showWidget = !NO_WIDGET_ROUTES.some((route) => pathname?.startsWith(route));
   const showLiveBar = !NO_LIVE_BAR_ROUTES.some((route) => pathname?.startsWith(route));
 
   if (isHiddenRoute) {
@@ -63,6 +74,7 @@ export function LayoutShell({ children }: { children: React.ReactNode }) {
         </main>
       </div>
       {showFooter && <ConditionalFooter />}
+      {showWidget && <WidgetWhatsApp />}
     </>
   );
 }
