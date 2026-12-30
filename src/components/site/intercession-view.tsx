@@ -18,6 +18,11 @@ import { ParticleField } from "@/components/magic/particle-field";
 import { QuoteBlock } from "@/components/premium/section-divider";
 import { AudioRecorder } from "@/components/intercession/audio-recorder";
 import { api } from "@/lib/api-client";
+// ⭐ V4.70 — Envoi direct WhatsApp : icône officielle + constructeur de
+// message pré-rempli vers la Servante Afrika (fonctions pures, aucun
+// fetch — le lien wa.me ne s'ouvre qu'au clic de l'utilisateur).
+import { IconeWhatsApp } from "@/components/site/icone-whatsapp";
+import { AFRIKA_WA, lienWaMessage, messageDemandePriere } from "@/lib/contacts-whatsapp-site";
 
 /**
  * ⭐ V3.2 — Page d'intercession CONFIDENTIELLE (demande explicite) :
@@ -42,6 +47,13 @@ import { api } from "@/lib/api-client";
  *   2. dans le canal dédié « Sujets de prière » de Yeshua Connect, réservé
  *      aux super administrateurs (message structuré : auteur, catégorie,
  *      urgence, sujet, description, note vocale).
+ *
+ * ⭐ V4.70 — ENVOI WHATSAPP DIRECT (demande du pasteur) : le formulaire
+ * continue d'arriver au back-office, et la personne peut EN PLUS envoyer
+ * son message PRÉ-REMPLI au WhatsApp de la Servante Afrika (Pamela) —
+ * bouton vert dans le formulaire (à tout moment) puis rappel sur l'écran
+ * de confirmation. 100 % client : wa.me s'ouvre au clic, aucun appel
+ * serveur ni base de données (sommeil Neon/Railway préservé).
  */
 
 export function IntercessionView({ hero }: { hero: HeroConfig }) {
@@ -61,6 +73,19 @@ export function IntercessionView({ hero }: { hero: HeroConfig }) {
   const [submitting, setSubmitting] = useState(false);
   const [submitted, setSubmitted] = useState(false);
   const [erreur, setErreur] = useState<string | null>(null);
+  // ⭐ V4.70 — message pré-rempli capturé à la transmission (écran de
+  // confirmation : « faire suivre à la Servante Afrika sur WhatsApp »).
+  const [messageWa, setMessageWa] = useState<string | null>(null);
+
+  // ⭐ V4.70 — Lien wa.me du formulaire (recalculé à chaque frappe, pur
+  // texte) : la Servante Afrika reçoit la demande structurée. Affiché
+  // dès que le minimum nécessaire (nom) est rempli.
+  const lienWaForm = form.auteur.trim()
+    ? lienWaMessage(
+        AFRIKA_WA,
+        messageDemandePriere({ ...form, avecAudio: !!audioFile }),
+      )
+    : null;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -88,6 +113,11 @@ export function IntercessionView({ hero }: { hero: HeroConfig }) {
         body: data, // pas de Content-Type : le navigateur pose le boundary multipart
       });
       if (res.ok) {
+        // ⭐ V4.70 — capture du message WhatsApp AVANT remise à zéro du
+        // formulaire (l'écran de confirmation propose le faire-suivre).
+        setMessageWa(
+          messageDemandePriere({ ...form, avecAudio: !!audioFile }),
+        );
         setSubmitted(true);
         setForm({
           auteur: "",
@@ -168,6 +198,32 @@ export function IntercessionView({ hero }: { hero: HeroConfig }) {
                 pastorale, qui s&apos;en saisit sans délai. Que le Seigneur vous bénisse et vous
                 garde.
               </p>
+
+              {/* ⭐ V4.70 — Faire suivre à la Servante Afrika sur WhatsApp :
+                  message PRÉ-REMPLI capturé à la transmission (wa.me s'ouvre
+                  au clic — 100 % client, aucun appel serveur). */}
+              {messageWa && (
+                <div className="mb-6 rounded-2xl border-2 border-[#25D366]/60 bg-[#25D366]/10 p-4 text-left">
+                  <p className="text-sm font-bold text-[#1E0F2B] mb-1 flex items-center gap-2">
+                    <IconeWhatsApp pastille className="w-6 h-6" />
+                    Accompagnement rapide
+                  </p>
+                  <p className="text-xs text-[#8A8378] leading-relaxed mb-3">
+                    Faites aussi suivre votre demande à la Servante Afrika (Pamela) sur
+                    WhatsApp — votre message est déjà prêt, il ne reste qu&apos;à l&apos;envoyer.
+                  </p>
+                  <a
+                    href={lienWaMessage(AFRIKA_WA, messageWa) ?? undefined}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center justify-center gap-2 w-full min-h-[48px] rounded-full bg-[#25D366] px-6 py-3 text-sm font-bold text-white hover:bg-[#1FB955] transition-colors"
+                  >
+                    <IconeWhatsApp className="w-5 h-5" />
+                    Envoyer ma demande sur WhatsApp
+                  </a>
+                </div>
+              )}
+
               <button
                 onClick={() => setSubmitted(false)}
                 className="text-sm font-semibold text-[#2A0E3D] hover:text-[#C9A227] transition-colors"
@@ -268,6 +324,30 @@ export function IntercessionView({ hero }: { hero: HeroConfig }) {
                 <button type="submit" disabled={submitting} className="w-full min-h-[52px] px-6 py-4 rounded-full bg-[#2A0E3D] text-[#DDBE55] font-semibold text-sm hover:bg-[#3D1A54] transition-colors inline-flex items-center justify-center gap-2 disabled:opacity-50">
                   {submitting ? <><Loader2 className="w-4 h-4 animate-spin" /> Transmission en cours…</> : <><Heart className="w-4 h-4" /> Transmettre ma demande à l&apos;équipe pastorale</>}
                 </button>
+
+                {/* ⭐ V4.70 — Envoi DIRECT sur WhatsApp vers la Servante
+                    Afrika (demande du pasteur) : le formulaire part vers le
+                    back-office ET la personne peut envoyer son message
+                    pré-rempli au WhatsApp de la Servante. Bouton indépendant
+                    de la transmission (wa.me s'ouvre au clic). */}
+                {lienWaForm && (
+                  <>
+                    <a
+                      href={lienWaForm}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="w-full min-h-[52px] px-6 py-4 rounded-full border-2 border-[#25D366] bg-white text-[#1E0F2B] font-semibold text-sm hover:bg-[#25D366]/10 transition-colors inline-flex items-center justify-center gap-2"
+                    >
+                      <IconeWhatsApp pastille className="w-6 h-6" />
+                      Envoyer aussi sur WhatsApp à la Servante Afrika
+                    </a>
+                    <p className="text-[11px] text-[#8A8378] flex items-center justify-center gap-1.5 text-center -mt-2">
+                      <IconeWhatsApp className="w-3.5 h-3.5 text-[#25D366] flex-shrink-0" />
+                      Votre message pré-rempli s&apos;ouvre dans WhatsApp — la Servante Afrika
+                      (Pamela) vous répondra personnellement.
+                    </p>
+                  </>
+                )}
 
                 <p className="text-[11px] text-[#8A8378] flex items-center justify-center gap-1.5 text-center">
                   <ShieldCheck className="w-3.5 h-3.5 text-[#C9A227] flex-shrink-0" />

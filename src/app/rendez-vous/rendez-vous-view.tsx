@@ -38,6 +38,27 @@ import { flagFromCountryCode } from "@/lib/data/flags";
 import { SmartImage } from "@/components/site/smart-image";
 // Type uniquement (module serveur — effacé à la compilation).
 import type { PhotosServiteurs } from "@/lib/servant-photos";
+// ⭐ V4.70 — Envoi direct WhatsApp : icône officielle + constructeur de
+// message pré-rempli vers le serviteur CHOISI (fonctions pures, aucun
+// fetch — le lien wa.me ne s'ouvre qu'au clic de l'utilisateur).
+import { IconeWhatsApp } from "@/components/site/icone-whatsapp";
+import {
+  AFRIKA_WA,
+  KONGO_WA,
+  lienWaMessage,
+  messageDemandeRendezVous,
+} from "@/lib/contacts-whatsapp-site";
+
+/**
+ * ⭐ V4.70 — Cible WhatsApp par serviteur (demande du pasteur) : les
+ * demandes de rendez-vous partent aussi sur le WhatsApp du serviteur
+ * concerné — Sœur Afrika par défaut, Pasteur Kongo s'il est choisi.
+ * Numéros figés (constantes client-safe — sommeil Neon/Railway).
+ */
+const WA_SERVITEUR: Record<string, { chiffres: string; nom: string }> = {
+  afrika: { chiffres: AFRIKA_WA, nom: "Sœur Afrika" },
+  kongo: { chiffres: KONGO_WA, nom: "Pasteur Kongo" },
+};
 
 /**
  * ⭐ V3.77 — `photos` : photos de profil chargées par la page serveur
@@ -62,6 +83,34 @@ export function RendezVousView({ photos }: { photos: PhotosServiteurs }) {
   // ⭐ V3.67 — code de suivi remis au demandeur ( consultation publique
   // sur /rendez-vous/suivi).
   const [codeSuivi, setCodeSuivi] = useState<string | null>(null);
+  // ⭐ V4.70 — envoi WhatsApp capturé à la transmission (écran de
+  // confirmation : « envoyer aussi sur WhatsApp au serviteur choisi »).
+  const [waEnvoi, setWaEnvoi] = useState<{ lien: string; nom: string } | null>(null);
+
+  // ⭐ V4.70 — Lien wa.me du formulaire (recalculé à chaque frappe, pur
+  // texte) : le message part vers le WhatsApp du serviteur CHOISI
+  // (Sœur Afrika par défaut, Pasteur Kongo sinon). Affiché dès que les
+  // champs requis minimum sont remplis.
+  const waCible = WA_SERVITEUR[form.servantCode] ?? WA_SERVITEUR.afrika;
+  const lienWaForm =
+    form.requesterName.trim() && form.subject.trim() && form.message.trim()
+      ? lienWaMessage(
+          waCible.chiffres,
+          messageDemandeRendezVous({
+            requesterName: form.requesterName,
+            contact: form.contact,
+            servantLibelle: waCible.nom,
+            subject: form.subject,
+            message: form.message,
+            urgenceLibelle:
+              (DEMANDE_URGENCES as Record<string, { libelle: string }>)[
+                form.urgency
+              ]?.libelle ?? "Normale",
+            country: form.country,
+            city: form.city,
+          }),
+        )
+      : null;
 
   // ⭐ V3.73 — Sélecteur pays habituel (comme /register + modal
   // serviteur) : champ de recherche + liste de suggestions filtrée.
@@ -114,6 +163,27 @@ export function RendezVousView({ photos }: { photos: PhotosServiteurs }) {
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Erreur lors de l'envoi");
       setCodeSuivi(data.codeSuivi || null);
+      // ⭐ V4.70 — capture du lien WhatsApp AVANT remise à zéro (écran de
+      // confirmation : le message part aussi sur le WhatsApp du serviteur
+      // choisi — Sœur Afrika ou Pasteur Kongo, demande du pasteur).
+      const wa = WA_SERVITEUR[form.servantCode] ?? WA_SERVITEUR.afrika;
+      const lien = lienWaMessage(
+        wa.chiffres,
+        messageDemandeRendezVous({
+          requesterName: form.requesterName,
+          contact: form.contact,
+          servantLibelle: wa.nom,
+          subject: form.subject,
+          message: form.message,
+          urgenceLibelle:
+            (DEMANDE_URGENCES as Record<string, { libelle: string }>)[
+              form.urgency
+            ]?.libelle ?? "Normale",
+          country: paysFinal,
+          city: form.city,
+        }),
+      );
+      setWaEnvoi(lien ? { lien, nom: wa.nom } : null);
       setSucces(true);
     } catch (err) {
       setErreur(err instanceof Error ? err.message : "Erreur inconnue");
@@ -180,6 +250,32 @@ export function RendezVousView({ photos }: { photos: PhotosServiteurs }) {
               </div>
             )}
 
+            {/* ⭐ V4.70 — Faire suivre au serviteur choisi sur WhatsApp :
+                message PRÉ-REMPLI capturé à la transmission (wa.me s'ouvre
+                au clic — 100 % client, aucun appel serveur). */}
+            {waEnvoi && (
+              <div className="max-w-md mx-auto mb-6 rounded-2xl border-2 border-[#25D366]/60 bg-[#25D366]/10 p-5 text-left">
+                <p className="text-sm font-bold text-[#1E0F2B] mb-1 flex items-center gap-2">
+                  <IconeWhatsApp pastille className="w-6 h-6" />
+                  Accélérer le traitement
+                </p>
+                <p className="text-xs text-[#8A8378] leading-relaxed mb-3">
+                  Envoyez aussi votre demande directement sur le WhatsApp de{" "}
+                  <span className="font-semibold text-[#1E0F2B]">{waEnvoi.nom}</span> — le message
+                  est déjà pré-rempli, il ne reste qu&apos;à l&apos;envoyer.
+                </p>
+                <a
+                  href={waEnvoi.lien}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center justify-center gap-2 w-full min-h-[48px] rounded-full bg-[#25D366] px-6 py-3 text-sm font-bold text-white hover:bg-[#1FB955] transition-colors"
+                >
+                  <IconeWhatsApp className="w-5 h-5" />
+                  Envoyer sur WhatsApp à {waEnvoi.nom}
+                </a>
+              </div>
+            )}
+
             <div className="flex flex-col sm:flex-row items-center justify-center gap-3">
               <Link
                 href="/"
@@ -190,6 +286,7 @@ export function RendezVousView({ photos }: { photos: PhotosServiteurs }) {
               <button
                 onClick={() => {
                   setSucces(false);
+                  setWaEnvoi(null); // ⭐ V4.70 — oublier le faire-suivre WhatsApp
                   setForm({
                     requesterName: "",
                     contact: "",
@@ -455,18 +552,35 @@ export function RendezVousView({ photos }: { photos: PhotosServiteurs }) {
                   <ShieldCheck className="w-3.5 h-3.5 text-[#5B7052]" />
                   Demande transmise au secrétariat du ministère
                 </p>
-                <button
-                  type="submit"
-                  disabled={envoi}
-                  className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-[#2A0E3D] text-[#FAF6EF] text-sm font-bold hover:bg-[#3D1A54] transition-colors disabled:opacity-50"
-                >
-                  {envoi ? (
-                    <Loader2 className="w-4 h-4 animate-spin" />
-                  ) : (
-                    <Send className="w-4 h-4" />
+                <div className="flex items-center gap-3 flex-wrap">
+                  {/* ⭐ V4.70 — Envoi DIRECT sur WhatsApp au serviteur CHOISI
+                      (demande du pasteur) : la demande part au secrétariat ET
+                      sur le WhatsApp de Sœur Afrika / Pasteur Kongo selon le
+                      choix. wa.me s'ouvre au clic — 100 % client. */}
+                  {lienWaForm && (
+                    <a
+                      href={lienWaForm}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-2 px-5 py-3 rounded-xl border-2 border-[#25D366] bg-white text-sm font-bold text-[#1E0F2B] hover:bg-[#25D366]/10 transition-colors"
+                    >
+                      <IconeWhatsApp pastille className="w-5 h-5" />
+                      WhatsApp {waCible.nom}
+                    </a>
                   )}
-                  {envoi ? "Envoi…" : "Déposer ma demande"}
-                </button>
+                  <button
+                    type="submit"
+                    disabled={envoi}
+                    className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-[#2A0E3D] text-[#FAF6EF] text-sm font-bold hover:bg-[#3D1A54] transition-colors disabled:opacity-50"
+                  >
+                    {envoi ? (
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                    ) : (
+                      <Send className="w-4 h-4" />
+                    )}
+                    {envoi ? "Envoi…" : "Déposer ma demande"}
+                  </button>
+                </div>
               </div>
             </form>
 

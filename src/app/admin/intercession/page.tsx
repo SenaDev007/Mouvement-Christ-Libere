@@ -2,6 +2,8 @@ import { db } from "@/lib/db";
 import { ensureIntercessionAudioColumns, ensureIntercessionContactColumns } from "@/lib/ensure-schema";
 import { Heart, Flame, CheckCircle2, Archive, HandHeart, Lock, AudioLines, MapPin, Phone, Mail } from "lucide-react";
 import { IntercessionActions } from "@/components/admin/intercession-actions";
+import { IconeWhatsApp } from "@/components/site/icone-whatsapp";
+import { lienWaMessage, messageRedirectionIntercession } from "@/lib/contacts-whatsapp-site";
 
 export const dynamic = "force-dynamic";
 
@@ -25,6 +27,19 @@ export const dynamic = "force-dynamic";
  *     haute), le contenu garde toute la largeur ;
  *   - les filtres défilent horizontalement (une seule ligne, jamais repliée) ;
  *   - le lecteur audio garde sa hauteur naturelle (plus de rognage h-10).
+ *
+ * ⭐ V4.70 — REDIRECTION WHATSAPP (demande explicite du pasteur) : le
+ * clic sur le téléphone d'une demande ouvre un panneau « Redirection
+ * WhatsApp » qui propose le bouton vert — il ouvre WhatsApp AVEC LE
+ * DEMANDEUR et un message PRÉ-REMPLI (① sa demande de prière + son nom,
+ * ② invitation à écrire directement à la Servante Afrika / Pamela avec
+ * son lien wa.me). L'équipe redirige ainsi un grand nombre de personnes
+ * sans rien retaper. Vérification du numéro : côté site on contrôle que
+ * le numéro est exploitable (≥ 6 chiffres) ; la vérification WhatsApp
+ * réelle se fait dans l'application à l'ouverture du lien wa.me (si le
+ * numéro n'y est pas enregistré, WhatsApp le signale). 100 % statique :
+ * le lien est construit côté serveur à partir des données déjà chargées,
+ * AUCUN appel réseau supplémentaire (sommeil Neon/Railway préservé).
  */
 
 const STATUT_CONFIG: Record<string, { label: string; color: string }> = {
@@ -167,6 +182,19 @@ export default async function AdminIntercessionPage({
             const statut = STATUT_CONFIG[d.statut] || STATUT_CONFIG.ouvert;
             // ⭐ V3.32 — Localisation + contact (facultatifs).
             const localisation = [d.ville, d.pays].filter(Boolean).join(", ");
+            // ⭐ V4.70 — Lien wa.me PRÉ-REMPLI envoyé AU DEMANDEUR : sa
+            // demande + redirection vers la Servante Afrika (Pamela).
+            // null si le numéro est inexploitable (trop court).
+            const lienRedirection = d.telephone
+              ? lienWaMessage(
+                  d.telephone,
+                  messageRedirectionIntercession({
+                    auteur: d.auteur,
+                    sujet: d.sujet,
+                    description: d.description,
+                  }),
+                )
+              : null;
             return (
               <div
                 key={d.id}
@@ -233,17 +261,63 @@ export default async function AdminIntercessionPage({
                       </p>
                     )}
 
-                    {/* ⭐ V3.32 — Contacts cliquables (appel / mail direct) */}
+                    {/* ⭐ V3.32 / V4.70 — Contacts : le téléphone est un
+                        <details> (cliquable) qui déplie le panneau
+                        « Redirection WhatsApp ». <div> et non <p> : le
+                        conteneur reçoit du contenu de flux (<details>). */}
                     {(d.telephone || d.email) && (
-                      <p className="text-xs mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1">
+                      <div className="text-xs mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1">
                         {d.telephone && (
-                          <a
-                            href={`tel:${d.telephone}`}
-                            className="inline-flex items-center gap-1 text-[#6b4480] hover:underline"
-                          >
-                            <Phone className="w-3 h-3" />
-                            {d.telephone}
-                          </a>
+                          <details className="w-full sm:w-auto">
+                            <summary className="inline-flex cursor-pointer list-none items-center gap-1 text-[#6b4480] hover:underline [&::-webkit-details-marker]:hidden">
+                              <Phone className="w-3 h-3" />
+                              {d.telephone}
+                            </summary>
+                            <div className="mt-2 rounded-xl border border-[#25D366]/45 bg-[#25D366]/10 p-3">
+                              <p className="text-[11px] font-bold text-[#1e0f2b] mb-1">
+                                Redirection WhatsApp
+                              </p>
+                              {lienRedirection ? (
+                                <>
+                                  <p className="text-[11px] text-[#8a8378] leading-relaxed mb-2">
+                                    Ouvre WhatsApp avec un message pré-rempli pour{" "}
+                                    <span className="font-semibold text-[#1e0f2b]">{d.auteur}</span> : sa demande de prière +
+                                    l&apos;invitation à écrire directement à la Servante Afrika
+                                    (Pamela). Si le numéro n&apos;est pas enregistré sur WhatsApp,
+                                    l&apos;application vous le signalera à l&apos;ouverture.
+                                  </p>
+                                  <div className="flex flex-wrap items-center gap-2">
+                                    <a
+                                      href={lienRedirection}
+                                      target="_blank"
+                                      rel="noopener noreferrer"
+                                      className="inline-flex items-center gap-2 rounded-full bg-[#25D366] px-4 py-2 text-xs font-bold text-white hover:bg-[#1FB955] transition-colors"
+                                    >
+                                      <IconeWhatsApp className="w-4 h-4" />
+                                      Redirection WhatsApp
+                                    </a>
+                                    <a
+                                      href={`tel:${d.telephone}`}
+                                      className="inline-flex items-center gap-1 text-xs font-semibold text-[#6b4480] hover:underline"
+                                    >
+                                      <Phone className="w-3 h-3" />
+                                      Appeler
+                                    </a>
+                                  </div>
+                                </>
+                              ) : (
+                                <p className="text-[11px] text-[#8a8378]">
+                                  Numéro non exploitable pour WhatsApp (trop court) — appelez plutôt :{" "}
+                                  <a
+                                    href={`tel:${d.telephone}`}
+                                    className="font-semibold text-[#6b4480] underline"
+                                  >
+                                    {d.telephone}
+                                  </a>
+                                </p>
+                              )}
+                            </div>
+                          </details>
                         )}
                         {d.email && (
                           <a
@@ -254,7 +328,7 @@ export default async function AdminIntercessionPage({
                             {d.email}
                           </a>
                         )}
-                      </p>
+                      </div>
                     )}
 
                     <p className="text-sm text-[#1e0f2b]/80 leading-relaxed mt-2 whitespace-pre-wrap">
